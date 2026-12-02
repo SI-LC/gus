@@ -30,9 +30,9 @@ PERSON_KINDS = ["product_leader", "hiring_manager", "peer_pm", "recruiter", "war
 PERSON_STAGES = ["mapped", "contacted", "replied", "conversation", "referred", "closed"]
 MOVE_STATUS = ["todo", "done", "skipped"]
 # why you skipped a role, as the cockpit offers it: what you say here is what scoring got wrong
-SKIP_REASONS = {"role": "The role isn't right", "level": "Wrong level", "domain": "Wrong domain", "location": "Location or office days", "pay": "Pay",
-                "in_play": "Already in play at this company", "conflict": "Competitor or past employer", "company": "Don't want this company",
-                "recruiter": "Recruiter, company not named"}
+SKIP_REASONS = {"role": "Not my kind of role", "level": "Level", "domain": "Field", "location": "Location", "pay": "Pay",
+                "in_play": "Already in play", "conflict": "Conflict", "company": "Don't want them", "recruiter": "Company not named"}
+SKIP_ABOUT = {"The job": ["role", "level", "domain", "location", "pay"], "The company": ["in_play", "conflict", "company", "recruiter"]}  # how the cockpit groups them
 SKIP_REASON_WAS = {"junior": "level", "senior": "level", "applied_before": "in_play"}  # older reasons: the next scan renames them
 OUTCOMES = ["no_reply", "replied", "conversation", "interview", "referral", "not_now"]
 SIGNAL_STATUS = ["new", "processed", "ignored"]

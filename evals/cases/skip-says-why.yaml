@@ -1,20 +1,22 @@
 id: skip-says-why
-requirement: When I skip a role I can say why in one tap, without being made to, and Gus remembers the reason. One of the reasons is that the role itself isn't right for me, whatever the company, domain or level.
+requirement: When I skip a role I can say why in one tap, on the role I just skipped, without being made to, and Gus remembers the reason. The reasons are short and sorted into the job and the company, and one of them is that the role itself isn't my kind of role, whatever the company, field or level.
 given: scanned
 check:
   - open Role Inbox
   - click "Skip"
-  - message says "Why?"
-  - message says "Wrong level"
-  - message says "Already in play at this company"
-  - message says "Competitor or past employer"
-  - message says "Recruiter, company not named"
-  - click "The role isn't right" in the message
-  - 'message says "Noted: the role isn''t right"'
+  - see "Undo"
+  - see "The job"
+  - see "The company"
+  - see "Level"
+  - see "Already in play"
+  - see "Conflict"
+  - see "Company not named"
+  - click "Not my kind of role"
+  - 'see "Skipped: not my kind of role"'
   - pick "Skipped"
-  - 'see "You skipped this: the role isn''t right"'
+  - 'see "You skipped this: not my kind of role"'
   - reload
   - open Role Inbox
   - pick "Skipped"
-  - 'see "You skipped this: the role isn''t right"'
-judge: Does saying why feel like part of skipping, not a form I have to fill in, and is there a reason that fits each skip without forcing it?
+  - 'see "You skipped this: not my kind of role"'
+judge: Does saying why feel like part of skipping, not a form I have to fill in, is there a reason that fits each skip without forcing it, and can I still reach the next role while the question is there?

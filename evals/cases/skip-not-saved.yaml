@@ -1,0 +1,11 @@
+id: skip-not-saved
+requirement: A role I skip moves the moment I tap, without waiting for Gus. If Gus can't save it, the role comes back and the cockpit tells me so.
+given: scanned
+check:
+  - open Role Inbox
+  - Gus stops answering
+  - click "Skip"
+  - message says "Not saved"
+  - not see "Undo"
+  - see "Skip"
+judge: Is it clear the skip wasn't saved, and is the role back where I can skip it again?

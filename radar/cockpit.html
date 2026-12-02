@@ -105,22 +105,65 @@ async function post(path, body) {
 async function setStage(id, stage, msg) {
   const d = await post("/api/job", { id, stage });
   if (!d) return;
-  Object.assign(S.jobs.find(j => j.id === id), d.job);
-  if (stage === "skipped") askWhy([id], msg || "Skipped"); else toast(msg || "Moved to " + (LABEL[stage] || stage));
+  Object.assign(jobOf(id), d.job);
+  toast(msg || (stage === "skipped" ? "Skipped" : "Moved to " + (LABEL[stage] || stage)));
   render();
 }
-function askWhy(ids, msg) {  // a skip is already done: saying why is one more tap if you want it, and nothing if you don't
-  const el = $("toast");
-  el.innerHTML = `<span>${esc(msg)}. Why?</span>` + Object.entries(S.labels.skip_reasons || {}).map(([k, l]) => `<button onclick="skipWhy(${jsa(ids)}, ${jsq(k)})">${esc(l)}</button>`).join("");
-  el.classList.add("on", "ask"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on", "ask"), 9000);
+const jobOf = id => S.jobs.find(j => j.id === id);
+let lastSkip = null;  // the skip you just made in the inbox: it shows where the role was, with Undo and the reasons, until you skip another or move on
+let whyOpen = null;  // the role you're saying why for, under Skipped
+function skip(ids, msg, many) {  // the role moves the moment you tap. Gus saves it behind, and a role it can't save comes back
+  const was = {};
+  for (const id of ids) { const j = jobOf(id); was[id] = { stage: j.stage, history: j.history }; j.stage = "skipped"; j.history = [...(j.history || []), { stage: "skipped", at: new Date().toISOString() }]; }
+  const mine = lastSkip = { ids, msg, many, was, ask: true };
+  mine.saved = (async () => {
+    for (const [i, id] of ids.entries()) {
+      const d = await post("/api/job", { id, stage: "skipped" });
+      if (d) { Object.assign(jobOf(id) || {}, d.job); continue; }
+      for (const x of ids.slice(i)) { const j = jobOf(x); if (j) { Object.assign(j, was[x]); delete j.skip_reason; } }
+      mine.ids = ids.slice(0, i);
+      if (!i && lastSkip === mine) lastSkip = null;
+      render(true);
+      return false;
+    }
+    return true;
+  })();
+  render(true);
+}
+async function unskip() {
+  const mine = lastSkip;
+  if (!mine) return;
+  lastSkip = null;
+  for (const id of mine.ids) { const j = jobOf(id); if (j) { Object.assign(j, mine.was[id]); delete j.skip_reason; } }
+  toast("Back in New"); render(true);
+  if (!(await mine.saved)) return load();
+  for (const id of mine.ids) {
+    const d = await post("/api/job", { id, stage: mine.was[id].stage });
+    if (!d) return load();  // the message has said it wasn't saved: show where things really stand
+    Object.assign(jobOf(id) || {}, d.job);
+  }
+  render();
+}
+const whyName = r => esc((S.labels.skip_reasons[r] || r).toLowerCase());
+// saying why is one more tap if you want it, and nothing if you don't
+const whyRows = ids => Object.entries(S.labels.skip_about || {}).map(([about, keys]) => `<div class="why-row"><span>${esc(about)}</span>${keys.map(k => `<button onclick="skipWhy(${jsa(ids)}, ${jsq(k)})">${esc(S.labels.skip_reasons[k])}</button>`).join("")}</div>`).join("");
+function skipRow() {
+  const j = jobOf(lastSkip.ids[0]), ids = lastSkip.ids;
+  return `<div class="skipped" data-id="${esc(j.id)}">${lastSkip.many ? "" : `${esc(j.company)} · ${esc(j.title)} · `}<b>${esc(lastSkip.msg)}${j.skip_reason ? ": " + whyName(j.skip_reason) : ""}</b>
+    <button class="link" onclick="unskip()">Undo</button>${lastSkip.ask ? whyRows(ids) : `<button class="link" onclick="lastSkip.ask=true;render(true)">Change reason</button>`}</div>`;
 }
 async function skipWhy(ids, reason) {
-  for (const id of ids) {
+  const mine = lastSkip && lastSkip.ids[0] === ids[0] ? lastSkip : null, before = ids.map(id => (jobOf(id) || {}).skip_reason);
+  for (const id of ids) { const j = jobOf(id); if (j) j.skip_reason = reason; }
+  if (mine) mine.ask = false;
+  whyOpen = null; render(true);
+  if (mine && !(await mine.saved)) return;
+  for (const [i, id] of ids.entries()) {
     const d = await post("/api/job", { id, skip_reason: reason });
-    if (!d) return;
-    Object.assign(S.jobs.find(j => j.id === id), d.job);
+    if (!d) { ids.slice(i).forEach((x, n) => { const j = jobOf(x); if (j) j.skip_reason = before[i + n]; }); if (mine) mine.ask = true; return render(true); }
+    Object.assign(jobOf(id) || {}, d.job);
   }
-  toast("Noted: " + S.labels.skip_reasons[reason].toLowerCase()); render();
+  render();
 }
 
 const savedFilter = key => { try { return localStorage.getItem(key); } catch (e) { return null; } };
@@ -427,7 +470,7 @@ function moveCard(m, open) {
 function chipRow(label, options, value, name) {
   return `<div class="tabs chips-row" role="group" aria-label="${label}">${options.map(([v, l]) => {
     const n = S.jobs.filter(j => Q ? inView(j, v) && roleHit(j) : roleMatch(j, name === "roleView" ? v : roleView, name === "roleWhere" ? v : roleWhere, name === "roleKind" ? v : roleKind)).length;
-    return `<a href="#roles" class="${v === value ? "on" : ""}" onclick="event.preventDefault();${name}=${jsq(v)};saveRoleFilters();render(true)">${l} <span class="sub">${n}</span></a>`;
+    return `<a href="#roles" class="${v === value ? "on" : ""}" onclick="event.preventDefault();${name}=${jsq(v)};lastSkip=whyOpen=null;saveRoleFilters();render(true)">${l} <span class="sub">${n}</span></a>`;
   }).join("")}</div>`;
 }
 const sameText = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
@@ -496,13 +539,13 @@ function inboxGroups(rows) {  // best first. One entry per role, its other locat
 }
 let openCo = new Set();
 function toggleCo(key) { openCo.has(key) ? openCo.delete(key) : openCo.add(key); render(true); }
-async function setMany(ids, stage, msg, ask = stage === "skipped") {  // one decision for several roles: every one is saved, then the page redrawn once
+async function setMany(ids, stage, msg) {  // one decision for several roles: every one is saved, then the page redrawn once
   for (const id of ids) {
     const d = await post("/api/job", { id, stage });
     if (!d) break;
     Object.assign(S.jobs.find(j => j.id === id), d.job);
   }
-  if (ask) askWhy(ids, msg); else toast(msg);
+  toast(msg);
   render();
 }
 const scoreBlock = j => `<div class="s-${band(j.score)}" title="Fit score"><div class="score">${j.score ?? "–"}<small>/10</small></div><div class="bar"><i style="width:${(j.score || 0) * 10}%"></i></div></div>`;
@@ -766,30 +809,37 @@ const V = {
   },
   roles() {
     const rows = Q ? S.jobs.filter(j => inView(j, roleView) && roleHit(j)).sort(byBest) : newRoles();  // a search looks in every place and type
+    if (lastSkip && !(lastSkip.ids.length && (jobOf(lastSkip.ids[0]) || {}).stage === "skipped")) lastSkip = null;  // put back somewhere else, or gone
+    const held = roleView === "new" && lastSkip ? jobOf(lastSkip.ids[0]) : null;
+    const withSkip = groups => {  // the role you just skipped keeps its place in the list
+      if (!held) return groups.map(g => g.html).join("");
+      const at = groups.findIndex(g => byBest(held, g.lead) < 0);
+      return groups.map((g, i) => (i === at ? skipRow() : "") + g.html).join("") + (at < 0 ? skipRow() + (groups.length || Q ? "" : `<div class="empty">You're up to date. New roles appear here as Gus finds them.</div>`) : "");
+    };
     return `<h1>Role Inbox <span class="count">${rows.length}</span></h1>
       ${searchLine("roles", rows.length)}
       ${getStarted()}
       ${chipRow("Show", [["new", "New"], ["closed", "Closed ads"], ["skipped", "Skipped"]], roleView, "roleView")}
       ${Q ? "" : chipRow("Where", [...S.places.map(p => [p, esc(p)]), ["all", "All"]], roleWhere, "roleWhere")}
       ${!Q && S.kinds.length ? chipRow("Type", [["all", "All"], ...S.kinds.map(k => [k, esc(k)])], roleKind, "roleKind") : ""}` +
-      (rows.length ? (roleView === "new" ? inboxGroups(rows).map(g => {
+      (rows.length || held ? (roleView === "new" ? withSkip(inboxGroups(rows).map(g => {
         const card = ({ j, also }) => {
           const rest = also.map(v => v.id), all = jsa([j.id, ...rest]);
           return roleCard(j, `
-        <button class="primary" onclick="${rest.length ? `setMany([${jsq(j.id)}],'shortlisted','Moved to To apply').then(() => setMany(${jsa(rest)},'skipped','Shortlisted, and its other locations set aside',false))` : `setStage(${jsq(j.id)},'shortlisted')`}">Shortlist</button>
-        <button onclick="${rest.length ? `setMany(${all},'skipped','Skipped in every location')` : `setStage(${jsq(j.id)},'skipped','Skipped')`}">Skip</button>
+        <button class="primary" onclick="${rest.length ? `setMany([${jsq(j.id)}],'shortlisted','Moved to To apply').then(() => setMany(${jsa(rest)},'skipped','Shortlisted, and its other locations set aside'))` : `setStage(${jsq(j.id)},'shortlisted')`}">Shortlist</button>
+        <button onclick="skip(${all}, ${jsq(rest.length ? "Skipped in every location" : "Skipped")})">Skip</button>
         <button class="link" onclick="openCompany(${jsq(j.company)})">About ${esc(j.company)}</button>${scoreAgainButton(j)}${findAdButton(j)}`, keptNote(j) + alreadyHere(j) + alsoIn(also));
         };
         const many = !Q && g.entries.length >= GROUP_FROM, open = openCo.has(g.key), hidden = g.entries.length - 1;
         const ids = jsa(g.entries.flatMap(e => [e.j.id, ...e.also.map(v => v.id)]));
-        return (many && !open ? card(g.entries[0]) : g.entries.map(card).join("")) + (many ? `<div class="more">
+        return { lead: g.entries[0].j, html: (many && !open ? card(g.entries[0]) : g.entries.map(card).join("")) + (many ? `<div class="more">
           <button onclick="toggleCo(${jsq(g.key)})">${open ? `Show only the best at ${esc(g.company)}` : `+${hidden} more at ${esc(g.company)}`}</button>
-          <button class="danger" onclick="if(confirm('Skip all ${g.entries.length} roles at ' + ${jsq(g.company)} + '?'))setMany(${ids},'skipped','Skipped all at ' + ${jsq(g.company)})">Skip all ${g.entries.length}</button></div>` : "");
-      }).join("") : rows.map(j => roleCard(j, roleView === "skipped" ? `
-        <span class="sub">${(j.history || []).some(h => h.stage === "skipped") ? "You skipped this" + (j.skip_reason ? ": " + esc((S.labels.skip_reasons[j.skip_reason] || j.skip_reason).toLowerCase()) : "") : "Gus skipped this: it scored under 5"}</span>
-        ${(j.history || []).some(h => h.stage === "skipped") && !j.skip_reason ? `<button onclick="askWhy([${jsq(j.id)}], 'Skipped')">Say why</button>` : ""}
+          <button class="danger" onclick="if(confirm('Skip all ${g.entries.length} roles at ' + ${jsq(g.company)} + '?'))skip(${ids}, 'Skipped all ${g.entries.length} at ' + ${jsq(g.company)}, true)">Skip all ${g.entries.length}</button></div>` : "") };
+      })) : rows.map(j => roleCard(j, roleView === "skipped" ? `
+        <span class="sub">${(j.history || []).some(h => h.stage === "skipped") ? "You skipped this" + (j.skip_reason ? ": " + whyName(j.skip_reason) : "") : "Gus skipped this: it scored under 5"}</span>
+        ${(j.history || []).some(h => h.stage === "skipped") && !j.skip_reason ? `<button onclick="whyOpen=${jsq(j.id)};render(true)">Say why</button>` : ""}
         <button onclick="setStage(${jsq(j.id)},'new','Restored to New')">Restore</button>` : `
-        <span class="sub">Ad closed ${ago(j.ad_closed)}${j.stage !== "new" ? " · " + esc(LABEL[j.stage] || j.stage) : ""}</span>`)).join(""))
+        <span class="sub">Ad closed ${ago(j.ad_closed)}${j.stage !== "new" ? " · " + esc(LABEL[j.stage] || j.stage) : ""}</span>`, whyOpen === j.id ? whyRows([j.id]) : "")).join(""))
       : Q ? "" : `<div class="empty">${roleView === "new" ? "You're up to date. New roles appear here as Gus finds them." : roleView === "skipped" ? "Nothing skipped here." : "No closed ads here."}</div>`);
   },
   settings() {
@@ -1343,7 +1393,7 @@ function openCompany(name) { window._acctq = name; location.hash = "accounts"; }
 window.addEventListener("hashchange", () => {
   if (!LISTS[viewNow()] && Q) { $("q").value = ""; setQ(""); }  // nothing to filter on Activity or Settings, so the box doesn't pretend to
   if (location.hash !== "#accounts") window._acctq = "";  // a company opened from another screen doesn't leave Companies filtered when you come back
-  openRoleId = null; render(true);
+  openRoleId = lastSkip = whyOpen = null; render(true);
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && openRoleId && !document.querySelector("dialog[open]")) closeRole(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });

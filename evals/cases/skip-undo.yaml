@@ -1,0 +1,14 @@
+id: skip-undo
+requirement: When I skip a role by mistake I can take it back in one tap, where I skipped it, and it's back in my inbox for good.
+given: scanned
+check:
+  - open Role Inbox
+  - click "Skip"
+  - click "Undo"
+  - not see "Undo"
+  - message says "Back in New"
+  - reload
+  - open Role Inbox
+  - pick "Skipped"
+  - not see "You skipped this"
+judge: Is it obvious how to take a skip back, and that it worked?
