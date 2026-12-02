@@ -24,7 +24,6 @@
   .kit-swatch div { padding: 8px 10px; font: 12px var(--font-mono); }
   .kit-swatch span { display: block; color: var(--color-muted); font: 12px var(--font-sans); margin-top: 2px; }
   .kit-toast { position: static; transform: none; opacity: 1; display: inline-flex; }
-  .kit-toast.ask { display: inline-flex; }
   .kit-banner { padding-right: 16px; border-top: 1px solid var(--color-line); border-right: 1px solid var(--color-line); }
   .kit-board { grid-template-columns: repeat(2, minmax(180px, 260px)); }
   .kit-gap { margin-top: 12px; }
@@ -166,6 +165,10 @@
     <div class="actions"><button>Restore</button></div>
   </article>
   <div class="more"><button>+3 more at Northwind</button><button>Skip all 4</button></div>
+  <div class="skipped">Example Labs · Product Owner · <b>Skipped</b> <button class="link">Undo</button>
+    <div class="why-row"><span>The job</span><button>Not my kind of role</button><button>Level</button><button>Field</button><button>Location</button><button>Pay</button></div>
+    <div class="why-row"><span>The company</span><button>Already in play</button><button>Conflict</button><button>Don't want them</button><button>Company not named</button></div></div>
+  <p class="kit-use sub kit-gap"><code>.skipped</code> takes the place of a role you've just skipped, so the way back and the question sit where you were looking and nothing covers the next role. <code>.why-row</code> is one group of quick answers with its name first: an optional follow-up, so its buttons are plain, never primary.</p>
   <p class="kit-use sub kit-gap">Score, then what it is and why, then its actions in one place on the right. <code>.s-hi</code> colours a strong score; <code>.more</code> sits under a company's best role. Score again is a quiet <code>.link</code>, last among the actions: it's there when a score looks wrong, not something to press on every role. A company name with ↗ opens its own website in a new tab; without one, Gus doesn't have it yet and the name is plain text.</p>
 
   <div class="section">Card</div>
@@ -259,8 +262,8 @@
 
   <div class="section">Messages</div>
   <div class="banner kit-banner">.banner: a problem you need to know about before carrying on, with its fix. <a href="#">Fix it in Settings</a></div>
-  <p class="kit-gap"><span class="toast on kit-toast">Moved to To apply</span> &nbsp; <span class="toast on ask kit-toast"><span>Skipped. Why?</span><button>The role isn't right</button><button>Wrong level</button></span></p>
-  <p class="kit-use sub kit-gap"><code>.toast</code> confirms what just happened, in the words of the button that did it. With <code>.ask</code> it offers a quick follow-up. A failure says what failed and what to do.</p>
+  <p class="kit-gap"><span class="toast on kit-toast">Moved to To apply</span></p>
+  <p class="kit-use sub kit-gap"><code>.toast</code> confirms what just happened, in the words of the button that did it. It never asks a question or holds a button: it's gone in a moment. A failure says what failed and what to do.</p>
 </main>
 </body>
 </html>
