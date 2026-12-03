@@ -550,6 +550,8 @@ async function setMany(ids, stage, msg) {  // one decision for several roles: ev
 }
 const scoreBlock = j => `<div class="s-${band(j.score)}" title="Fit score"><div class="score">${j.score ?? "–"}<small>/10</small></div><div class="bar"><i style="width:${(j.score || 0) * 10}%"></i></div></div>`;
 const rolePills = j => `<span class="pill">${esc(j.where)}</span>${j.source === "manual" ? ` <span class="pill">Added by you</span>` : ""}${j.role_type && j.role_type !== S.kind_default ? ` <span class="pill warm">${esc(j.role_type)}</span>` : ""}${SOURCE_LABEL[j.source] ? ` <span class="pill">${SOURCE_LABEL[j.source]}</span> <span class="pill ${j.link_kind === "company" ? "warm" : ""}">${esc(linkGoes(j))}</span>` : ""}`;
+// a role you closed, back in New because its ad went from the board and is listed again: say so, with your note on it
+const adBack = j => !j.ad_back ? "" : `<div class="sub mt-1.5"><span class="pill warm">Ad is back</span> You closed this role. Its ad went from the board and returned ${ago(j.ad_back)}.${j.note ? ` Your note: ${esc(j.note.length > 200 ? j.note.slice(0, 200) + "…" : j.note)}` : ""}</div>`;
 const roleFlags = j => (j.flags || []).map(f => `<span class="flag">${esc(f)}</span>`).join("");
 function roleCard(j, actions, extra = "") {
   return `<article class="card role band-${band(j.score)}" data-id="${esc(j.id)}">
@@ -558,6 +560,7 @@ function roleCard(j, actions, extra = "") {
       <div class="co">${coName(j)}</div>
       <div class="title">${roleTitle(j, titleLink(j))}</div>
       <div class="sub">${rolePills(j)} ${placeText(j) ? placeText(j) + " · " : ""}found ${ago(j.first_seen)}</div>
+      ${adBack(j)}
       <p class="why">${j.why ? esc(j.why) : `<span class="sub">${signedOut() ? "Not scored: the Claude sign-in has expired." : planLimit() ? "Not scored: Claude's limit is reached." : S.ai && S.ai.paused ? "Not scored: AI is paused." : (S.running || []).includes("score") ? "Gus is scoring it now." : "Gus scores it on the next check."}</span>`}</p>
       ${roleFlags(j)}${sameAdvert(j)}${extra}
     </div>
@@ -886,7 +889,7 @@ const V = {
 // What changed: the last week of the change log, fetched when Activity opens (it isn't in /api/state)
 let CHG = null, chgAt = 0;
 const chgOpen = new Set();
-const WHO = { you: "You", claude: "Claude", triage: "Triage" };
+const WHO = { you: "You", claude: "Claude", triage: "Triage", scan: "Gus" };
 const STAGE_NAME = { new: "New", skipped: "Skipped", ...LABEL };
 async function loadChanges() {
   chgAt = Date.now();

@@ -656,6 +656,7 @@ def edit_job(j, body):
     if body.get("stage") in JOB_STAGES and body["stage"] != j.get("stage"):
         j.setdefault("history", []).append({"stage": body["stage"], "at": now()})
         j["stage"] = body["stage"]
+        j.pop("ad_back", None)  # you've seen that its ad is back and decided
         if j["stage"] != "skipped":
             j.pop("skip_reason", None)  # restored or taken up: the reason went with the skip
     if "skip_reason" in body:

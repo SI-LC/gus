@@ -119,7 +119,7 @@ def page(key: str, rows: list, a, default: int) -> dict:
 
 # ---- roles ----
 
-ROLE_ROW = ["company", "title", "location", "url", "score", "why", "flags", "stage", "source", "first_seen", "note", "folder", "skip_reason", "same_advert"]
+ROLE_ROW = ["company", "title", "location", "url", "score", "why", "flags", "stage", "source", "first_seen", "note", "folder", "skip_reason", "same_advert", "ad_back"]
 
 
 def list_roles(a):
@@ -434,8 +434,8 @@ TOOLS = {
                                   "call, as well as skip_reason when you send that: the user sees it in Activity, beside the change.")},
                     ["role_id", "reason"], update_role),
     "list_changes": ("What changed on the user's roles, newest first: each change to a stage, a reason for skipping, a note, a folder, a link, a title or a location, with "
-                     "the value before and after, who made it (you: the user in the cockpit, claude, or triage, which skips roles scoring "
-                     "under 5) and why. \"What changed since yesterday?\" is this with no arguments: the last 24 hours. A replaced note's "
+                     "the value before and after, who made it (you: the user in the cockpit, claude, triage, which skips roles scoring "
+                     "under 5, or scan, which returns a closed role to new when its ad comes back) and why. \"What changed since yesterday?\" is this with no arguments: the last 24 hours. A replaced note's "
                      "old text is in old.",
                      {"since": _s("From this day or time (2026-11-14 or 2026-11-14T09:00:00Z). Left out, the last 24 hours."),
                       "until": _s("Up to this day or time, not including it."), "who": _s("Only changes by this one.", enum=list(changes.ACTORS)),

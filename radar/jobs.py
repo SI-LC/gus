@@ -273,6 +273,12 @@ def absorb(existing: dict, role: dict, now: str) -> None:
         existing["text_kind"] = role.get("text_kind", "posting")
 
 
+def ad_is_back(job: dict, now: str) -> None:
+    """The ad for a role you closed went from its board and is listed again: the role returns to Role Inbox as new, saying
+    so (`ad_back`), with its score, note, folder and history. Your next move of it clears the label."""
+    job["stage"], job["ad_back"] = "new", now
+
+
 def rank(j: dict) -> tuple:
     """Which copy to keep: the furthest along, then the scored one, then the earliest seen."""
     return (STAGE_ORDER.index(j.get("stage")) if j.get("stage") in STAGE_ORDER else 0, j.get("score") is not None,
