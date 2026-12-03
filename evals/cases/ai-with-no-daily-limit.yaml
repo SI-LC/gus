@@ -10,5 +10,6 @@ check:
   - see "Limit AI spending each day"
   - not see "Daily AI limit (USD)"
   - open Activity
+  - click "This month"
   - see "No limit"
 judge: Is it clear that AI is still on, and that nothing caps what it uses in a day?

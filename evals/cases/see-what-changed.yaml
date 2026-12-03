@@ -15,6 +15,5 @@ check:
   - not see "moved it from"
   - see "ad closed"
   - '"ad closed" appears before "you applied on Friday"'
-  - '"Job boards" appears before "Claude moved"'
-  - '"Claude moved" appears before "Claude today"'
+  - not see "Job boards"
 judge: Does this read as a log of things that happened, so I can tell at a glance when each change was made, who made it, what moved where and why, without opening each role?

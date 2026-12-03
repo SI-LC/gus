@@ -1,0 +1,28 @@
+id: filter-what-changed-by-who
+requirement: On What changed I can show only what I did, only what Gus did or only what Claude did, and each choice says how many changes it holds.
+given: scanned
+check:
+  - open Companies
+  - click "Harborlight"
+  - click "+ Add news"
+  - type "https://example.com/harborlight-series-b" into "Link for Harborlight"
+  - type "Raised a Series B" into "Summary for Harborlight"
+  - click "Save"
+  - see "Raised a Series B"
+  - Claude puts "Harborlight" in tier A, saying "it just raised"
+  - open Activity
+  - '"All" is picked'
+  - see "You recorded news at"
+  - see "Claude changed the tier of"
+  - pick "Claude"
+  - see "Claude changed the tier of"
+  - not see "You recorded news at"
+  - pick "You"
+  - see "You recorded news at"
+  - not see "Claude changed the tier of"
+  - pick "Gus"
+  - not see "You recorded news at"
+  - pick "All"
+  - see "Claude changed the tier of"
+  - see "You recorded news at"
+judge: Is it obvious that the choice filters only this list, and can I see what Gus or Claude did without reading past my own changes?

@@ -6,6 +6,7 @@ check:
   - see "Pick people to contact"
   - not see "moves"
   - open Activity
+  - click "Is everything working?"
   - see "Not run yet. Full run starts it"
   - not see "Research runs"
   - open Settings
