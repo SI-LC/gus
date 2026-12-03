@@ -171,7 +171,7 @@ class AddRole(unittest.TestCase):
         for _ in range(3):
             self.assertEqual(mark_closed(store, {"gh:quietco", "manual:quiet-co"}, set(), NOW), [])
         self.assertNotIn("ad_closed", store[jid])
-        self.assertNotIn("missed", store[jid])
+        self.assertEqual(store[jid]["missed"], 2)  # Gus remembers the board ad went, so it can say when it's back
 
     def test_a_low_score_is_recorded_but_never_skips_it(self):
         jid = self.add(stage="new")["id"]

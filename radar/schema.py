@@ -106,7 +106,7 @@ def check_record(name: str, key: str, rec, companies: dict, people: dict, events
 
 
 CHANGE_FIELDS = ["stage", "skip_reason", "note", "folder", "url", "title", "location"]
-CHANGE_ACTORS = ["you", "claude", "triage"]
+CHANGE_ACTORS = ["you", "claude", "triage", "scan"]
 
 
 def check_changes(path: Path) -> list[str]:

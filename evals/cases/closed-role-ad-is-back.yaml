@@ -1,0 +1,15 @@
+id: closed-role-ad-is-back
+requirement: When the ad for a role I closed went from the board and comes back, the role returns to my Role Inbox and says its ad is back.
+given: scanned with a closed role whose ad came back
+check:
+  - open Role Inbox
+  - see "Senior Product Manager"
+  - see "Ad is back"
+  - reload
+  - see "Senior Product Manager"
+  - see "Ad is back"
+  - click "Shortlist"
+  - open Pipeline
+  - see "Senior Product Manager"
+  - not see "Ad is back"
+judge: Can I tell this is a role I closed before, back because its ad returned, and not a new one?

@@ -22,7 +22,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 
-from radar import boardhealth, boards, doing, matching, web
+from radar import boardhealth, boards, changes, doing, matching, web
 from radar import jobs as J
 from radar.paths import DATA, JOBS, watchlist_path
 from radar.store import locked, read
@@ -32,22 +32,24 @@ MISSES_TO_CLOSE = 2  # scans in a row a role must be missing before it counts as
 _boards_answered: set = set()
 
 
-def mark_closed(store: dict, answered: set, live: set, now: str) -> list:
+def mark_closed(store: dict, answered: set, live: set, now: str, back: list | None = None) -> list:
     """Roles gone from a board that answered, two scans running, are marked closed; if one returns, it's reopened.
-    A role you added by hand is yours to close."""
+    A role you added by hand is yours to close: Gus only remembers that its board ad went. A role you closed whose ad
+    went and is there again returns to Role Inbox (`J.ad_is_back`); its id is added to `back`."""
     closed = []
     for jid, j in store.items():
-        if j.get("source") == "manual":  # you added it by hand, a recruiter's role say: no board's silence closes it
-            continue
         ids = [jid] + list(j.get("also") or {})
         if not any(":".join(i.split(":")[:2]) in answered for i in ids):
             continue
         if any(i in live for i in ids):
-            j.pop("missed", None)
-            j.pop("ad_closed", None)
+            went = j.pop("missed", 0) >= MISSES_TO_CLOSE
+            if (j.pop("ad_closed", None) or went) and j.get("stage") == "closed":
+                J.ad_is_back(j, now)
+                if back is not None:
+                    back.append(jid)
         elif not j.get("ad_closed"):
-            j["missed"] = j.get("missed", 0) + 1
-            if j["missed"] >= MISSES_TO_CLOSE:
+            j["missed"] = min(j.get("missed", 0) + 1, MISSES_TO_CLOSE)
+            if j["missed"] >= MISSES_TO_CLOSE and j.get("source") != "manual":  # you added it by hand, a recruiter's role say: no board's silence closes it
                 j["ad_closed"] = now
                 closed.append(j)
     return closed
@@ -170,7 +172,9 @@ def main():
     new = []
     live = {j["id"] for j in jobs} | boards.listed_ids
     with locked(JOBS) as store:
-      mark_closed(store, _boards_answered, live, now)
+      back = []
+      mark_closed(store, _boards_answered, live, now, back)
+      changes.append([c for jid in back for c in changes.diff(jid, {"stage": "closed"}, {"stage": "new"}, "scan", "its ad is back on the board", now)], JOBS)
       J.settle_sources(store)  # older records: a job site's role already found on the board
       J.rename_skip_reasons(store)  # older records: a reason the list no longer has
       alias = J.aliases(store)

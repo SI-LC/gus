@@ -35,6 +35,14 @@ JOB_SITE_ROLE = {"adzuna:1002": {"id": "adzuna:1002", "company": "Harborlight", 
                                  "text_kind": "summary", "description": "A made-up job site summary.", "stage": "new", "score": 6,
                                  "why": "Made-up reason for Product Manager, Growth.", "flags": [], "first_seen": "2026-01-01T09:00:00+00:00",
                                  "last_seen": "2026-01-01T09:00:00+00:00"}}
+# A role you closed whose ad had gone from the board: the made-up board lists it again, so the next scan finds it back
+CLOSED_ROLE_AD_BACK = {"gh:harborlight:1": {"id": "gh:harborlight:1", "company": "Harborlight", "title": "Senior Product Manager", "location": "London",
+                                            "url": "https://example.com/roles/1", "posted": "2026-01-01", "source": "board",
+                                            "description": "Own the Senior Product Manager roadmap at Harborlight.", "stage": "closed", "score": 8,
+                                            "why": "Made-up reason for Senior Product Manager.", "flags": [], "note": "They paused hiring until the new year.",
+                                            "history": [{"stage": "shortlisted", "at": "2026-01-02T09:00:00+00:00"}, {"stage": "closed", "at": "2026-01-20T09:00:00+00:00"}],
+                                            "first_seen": "2026-01-01T09:00:00+00:00", "last_seen": "2026-01-18T09:00:00+00:00",
+                                            "missed": 2, "ad_closed": "2026-01-20T08:00:00+00:00"}}
 # A role only a job site has: its company has no board Gus reads, so its link stays the job site's
 JOB_SITE_ONLY_ROLE = {"jsearch:2001": {"id": "jsearch:2001", "company": "Tidewater Labs", "title": "Product Manager, Platform", "location": "London",
                                        "url": "https://www.jobleads.com/gb/job/2001", "via": "JobLeads", "posted": "2026-01-01", "source": "jsearch",
@@ -66,7 +74,7 @@ def free_port() -> int:
 
 
 class World:
-    def __init__(self, new=False, signed_out=False, job_site=False, refusing=False, job_site_only=False, limit_reached=False, job_site_uk=False):
+    def __init__(self, new=False, signed_out=False, job_site=False, refusing=False, job_site_only=False, limit_reached=False, job_site_uk=False, ad_back=False):
         self.base = Path(tempfile.mkdtemp(prefix="gus-smoke-"))
         self.app, self.home = self.base / "app", self.base / "home"
         files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
@@ -94,6 +102,8 @@ class World:
                 (self.app / "data" / "jobs.json").write_text(json.dumps(JOB_SITE_ONLY_ROLE))
             if job_site_uk:
                 (self.app / "data" / "jobs.json").write_text(json.dumps(JOB_SITE_UK_ROLE))
+            if ad_back:
+                (self.app / "data" / "jobs.json").write_text(json.dumps(CLOSED_ROLE_AD_BACK))
         tools = self.home / ".local" / "bin"
         tools.mkdir(parents=True)
         for tool in ("claude", "osascript"):

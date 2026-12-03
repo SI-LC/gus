@@ -32,7 +32,8 @@ copy furthest along and moving its events and moves across.
 | `location_from`, `location_was`, `location_checked` | Where `location` came from when it isn't the source's own word: `employer` (taken from the employer's ad by `radar.links`, with the job site's location kept in `location_was`) or `you` (corrected by you or Claude). Until then a job site role whose location is only the country ("UK, UK"), or Adzuna's "New York, Lincoln", is unconfirmed: Role Inbox files it under "Location not confirmed" and offers "Find employer's ad". `location_checked` is when Gus last read the employer's board for a role it had already pointed there |
 | `link_checked`, `ai_link_checked`, `ai_link_tries` | When `radar.links` looked for the employer's ad on its board, when it last searched the web for it, and how many web searches the role has had: a second, a week after the first, is the last |
 | `text_kind` | What `description` is: `posting` (the employer's own ad) or `summary` (a job site's précis, which scores less reliably) |
-| `first_seen`, `last_seen`, `missed`, `ad_closed` | Still on the board? Two scans without it and it's closed (never a `manual` role) |
+| `first_seen`, `last_seen`, `missed`, `ad_closed` | Still on the board? Two scans without it and it's closed (a `manual` role is never marked closed: `missed` alone remembers that its board ad went) |
+| `ad_back` | When the ad for a role you closed went from its board and was listed again. The scan moves the role from `closed` to `new`, so it's in Role Inbox saying "Ad is back", with its score, note, folder and history. Your next move of it clears this. Only the board's own listing counts, not a job site's copy, and a skipped role stays skipped |
 | `ref` | The employer's own number for the vacancy, where the board gives one (SmartRecruiters). An ad re-posted on the same board gets a new id and keeps this, so the same title under the same number is the same role. Where the board gives none, a labelled number in the advert ("Job ref: R100", "Requisition ID: 204") is read as the number each time roles are compared, and isn't saved. The same number from two different boards, in the same place, is one role whatever the two titles say |
 | `same_advert` | The ids of other roles at the company, in the same place and with their ad still open, whose `description` is nine-tenths the same (compared by runs of five words, and only when each has 80 words or more). Set afresh by every scan. It may be one vacancy listed twice or one advert reused for different roles, so the cockpit says "Same advert as …" and the roles are never merged for it |
 | `readvertised` | When a new ad appeared for a role you're pursuing (shortlisted to interviewing): the same company, title and place on the board its old ad was on, or after that ad closed. The new ad is recorded under `also`, not added as a new role |
@@ -183,12 +184,12 @@ The log of changes to your roles: one JSON object per line, appended, never edit
 | `role` | The role's id in `jobs.json` |
 | `field` | `stage`, `skip_reason`, `note`, `folder`, or `url`, `title` or `location` (as you or Claude changed them, not as Gus found them) |
 | `old`, `new` | The value before and after; `null` when there was none. A replaced note keeps its full old text here |
-| `actor` | `you` (the cockpit), `claude` (MCP) or `triage` (the automatic skip of a role scoring under 5) |
-| `reason` | Why, in a sentence. Always there from Claude, whose `update_role` needs one; `scored N/10` from triage |
+| `actor` | `you` (the cockpit), `claude` (MCP), `triage` (the automatic skip of a role scoring under 5) or `scan` (a closed role returned to new because its ad is back) |
+| `reason` | Why, in a sentence. Always there from Claude, whose `update_role` needs one; `scored N/10` from triage; `its ad is back on the board` from the scan |
 
-Only `server.update_job` and triage's skip write it, while holding the jobs lock. What the ad says (description,
+Only `server.update_job`, triage's skip and the scan's return of a closed role write it, while holding the jobs lock. What the ad says (description,
 `last_seen`) isn't logged, nor is a description you or Claude replaced: the role is scored again instead. A role's `history` stays what you did to its stage: triage's
-skip is in the log, not in `history`. Activity shows the last 7 days (`/api/changes`), and Claude reads it with
+skip and the scan's return of a closed role are in the log, not in `history`. Activity shows the last 7 days (`/api/changes`), and Claude reads it with
 `list_changes`.
 
 ## Everything else
