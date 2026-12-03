@@ -119,7 +119,7 @@ def page(key: str, rows: list, a, default: int) -> dict:
 
 # ---- roles ----
 
-ROLE_ROW = ["company", "title", "location", "url", "score", "why", "flags", "stage", "source", "first_seen", "note", "folder", "skip_reason", "same_advert"]
+ROLE_ROW = ["company", "title", "location", "url", "score", "why", "flags", "stage", "source", "first_seen", "note", "folder", "skip_reason", "same_advert", "ad_back"]
 
 
 def list_roles(a):
@@ -443,7 +443,7 @@ TOOLS = {
                      "for skipping, a note, a folder, a link, a title or a location. On a company: added, removed, its tier, its status or "
                      "favourite. On news: added, dismissed or corrected. On a person: added, their stage or note. Each has the value before "
                      "and after, who made it (you: the user in the cockpit, claude, triage, which skips roles scoring under 5, research: "
-                     "Gus's research agent, or scan: the rest of a run) and why. \"What changed since yesterday?\" is this with no "
+                     "Gus's research agent, or scan: the rest of a run, which also returns a closed role to new when its ad comes back) and why. \"What changed since yesterday?\" is this with no "
                      "arguments: the last 24 hours. A replaced note's old text is in old.",
                      {"since": _s("From this day or time (2026-11-14 or 2026-11-14T09:00:00Z). Left out, the last 24 hours."),
                       "until": _s("Up to this day or time, not including it."), "who": _s("Only changes by this one.", enum=list(changes.ACTORS)),

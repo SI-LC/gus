@@ -7,7 +7,7 @@ what an ad says or what a scan found.
 
 A role's lines (its stage, the reason for skipping it, its note, its folder and a link, title or location you or Claude
 changed) are appended beside jobs.json while it is locked, by the code that changes it: `server.update_job` (you in the
-cockpit, Claude over MCP) and triage's automatic skip.
+cockpit, Claude over MCP), triage's automatic skip and the scan, when it returns a closed role to new because its ad is back.
 
 Companies, news and people are changed from many places: the cockpit, Claude's tools, a scan, and the research agent,
 which edits the data files itself. So nothing there logs its own change. `watching` looks at the three files before

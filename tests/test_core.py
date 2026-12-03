@@ -471,9 +471,9 @@ class RoleFolder(unittest.TestCase):
 class ClosedAds(unittest.TestCase):
     NOW = "2026-11-05T08:00:00+00:00"
 
-    def scan(self, store, answered=frozenset({"ashby:acme"}), live=frozenset()):
+    def scan(self, store, answered=frozenset({"ashby:acme"}), live=frozenset(), back=None):
         from radar.scan import mark_closed
-        return mark_closed(store, set(answered), set(live), self.NOW)
+        return mark_closed(store, set(answered), set(live), self.NOW, back)
 
     def test_gone_for_two_scans_closes(self):
         store = {"ashby:acme:1": {"title": "PM"}}
@@ -494,6 +494,38 @@ class ClosedAds(unittest.TestCase):
         for _ in range(3):
             self.scan(store, answered=set())
         self.assertNotIn("ad_closed", store["ashby:acme:1"])
+
+    def test_a_closed_roles_ad_coming_back_returns_it_to_the_inbox(self):
+        store = {"ashby:acme:1": {"stage": "closed", "ad_closed": "x", "missed": 2, "note": "Paused until January",
+                                  "history": [{"stage": "closed", "at": "x"}]}}
+        back = []
+        self.scan(store, live={"ashby:acme:1"}, back=back)
+        j = store["ashby:acme:1"]
+        self.assertEqual((j["stage"], j["ad_back"], j["note"], back), ("new", self.NOW, "Paused until January", ["ashby:acme:1"]))
+        self.assertEqual(j["history"], [{"stage": "closed", "at": "x"}])  # history is what you did; Gus's move is in the change log
+        self.assertNotIn("ad_closed", j)
+
+    def test_a_closed_role_whose_ad_never_left_stays_closed(self):
+        store = {"ashby:acme:1": {"stage": "closed"}}
+        for live in ({"ashby:acme:1"}, set(), {"ashby:acme:1"}):  # still up, then one scan's blip, then up again
+            self.scan(store, live=live)
+        self.assertEqual(store["ashby:acme:1"]["stage"], "closed")
+        self.assertNotIn("ad_back", store["ashby:acme:1"])
+
+    def test_a_skipped_roles_ad_coming_back_stays_skipped(self):
+        store = {"ashby:acme:1": {"stage": "skipped", "ad_closed": "x", "missed": 2}}
+        self.scan(store, live={"ashby:acme:1"})
+        self.assertEqual(store["ashby:acme:1"]["stage"], "skipped")
+        self.assertNotIn("ad_back", store["ashby:acme:1"])
+
+    def test_a_role_you_added_and_closed_comes_back_when_its_board_ad_does(self):
+        """A recruiter's role, later found on the board too: no scan marks its ad closed, but Gus still knows the ad went."""
+        store = {"manual:acme:1": {"source": "manual", "stage": "closed", "also": {"ashby:acme:1": {}}}}
+        self.scan(store); self.scan(store); self.scan(store)
+        self.assertNotIn("ad_closed", store["manual:acme:1"])
+        self.assertEqual(store["manual:acme:1"]["stage"], "closed")
+        self.scan(store, live={"ashby:acme:1"})
+        self.assertEqual((store["manual:acme:1"]["stage"], store["manual:acme:1"]["ad_back"]), ("new", self.NOW))
 
     def test_a_returning_ad_reopens(self):
         store = {"ashby:acme:1": {"ad_closed": "x", "missed": 2}}
