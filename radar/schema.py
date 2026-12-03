@@ -105,12 +105,17 @@ def check_record(name: str, key: str, rec, companies: dict, people: dict, events
     return errs
 
 
-CHANGE_FIELDS = ["stage", "skip_reason", "note", "folder", "url", "title", "location"]
-CHANGE_ACTORS = ["you", "claude", "triage", "scan"]
+CHANGE_FIELDS = ["stage", "skip_reason", "note", "folder", "url", "title", "location"]  # on a role
+CHANGE_OBJECTS = ["role", "company", "event", "person"]
+CHANGE_OTHER_FIELDS = {"company": ["added", "removed", "deleted", "status", "tier", "favourite"],
+                       "event": ["added", "deleted", "dismissed", "type", "summary", "date"],
+                       "person": ["added", "deleted", "stage", "note"]}
+CHANGE_ACTORS = ["you", "claude", "triage", "research", "scan"]
 
 
 def check_changes(path: Path) -> list[str]:
-    """The change log, line by line: each a whole object with an id, a time, a role, a field and who made it."""
+    """The change log, line by line: each a whole object with an id, a time, what it's about (a role, or an `object` and
+    its `key`), a field and who made it."""
     errs = []
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         try:
@@ -121,12 +126,17 @@ def check_changes(path: Path) -> list[str]:
         if not isinstance(c, dict):
             errs.append(f"line {n}: not an object")
             continue
-        errs += [f"line {n}: missing {f}" for f in ("id", "at", "role", "field", "actor") if not c.get(f)]
-        if c.get("field") and c["field"] not in CHANGE_FIELDS:
-            errs.append(f"line {n}: field={c['field']!r} isn't one of {CHANGE_FIELDS}")
+        obj = c.get("object") or "role"
+        if obj not in CHANGE_OBJECTS:
+            errs.append(f"line {n}: object={obj!r} isn't one of {CHANGE_OBJECTS}")
+            continue
+        fields = CHANGE_FIELDS if obj == "role" else CHANGE_OTHER_FIELDS[obj]
+        errs += [f"line {n}: missing {f}" for f in ("id", "at", "role" if obj == "role" else "key", "field", "actor") if not c.get(f)]
+        if c.get("field") and c["field"] not in fields:
+            errs.append(f"line {n}: field={c['field']!r} isn't one of {fields}")
         if c.get("actor") and c["actor"] not in CHANGE_ACTORS:
             errs.append(f"line {n}: actor={c['actor']!r} isn't one of {CHANGE_ACTORS}")
-        if c.get("actor") == "claude" and not c.get("reason"):
+        if c.get("actor") == "claude" and not c.get("reason") and obj == "role":
             errs.append(f"line {n}: a change by Claude needs a reason")
     return errs
 

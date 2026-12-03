@@ -889,7 +889,8 @@ const V = {
 // What changed: the last week of the change log, fetched when Activity opens (it isn't in /api/state)
 let CHG = null, chgAt = 0;
 const chgOpen = new Set();
-const WHO = { you: "You", claude: "Claude", triage: "Triage", scan: "Gus" };
+const WHO = { you: "You", claude: "Claude", triage: "Triage", research: "Gus", scan: "Gus" };
+const CO_STATUS = { candidate: "Found", watched: "Watched", maybe: "Maybe", rejected: "Not a fit" };
 const STAGE_NAME = { new: "New", skipped: "Skipped", ...LABEL };
 async function loadChanges() {
   chgAt = Date.now();
@@ -912,10 +913,36 @@ const chgTime = iso => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digi
 const chgRole = c => c.title ? `<a class="link" href="#pipeline" onclick="event.preventDefault();openChanged(${jsq(c.role)})">${esc(c.title)}</a> <span>${esc(c.company || "")}</span>`
   : `a role no longer in Gus`;
 const skipName = r => r ? esc((S.labels.skip_reasons[r] || S.labels.skip_reasons[(S.labels.skip_reason_was || {})[r]] || r).toLowerCase()) : "";  // an older reason by its new name
+const chgCo = c => `<a class="link" href="#accounts">${esc(c.company || "a company")}</a>`;
+const chgAbout = c => c.object === "company" ? chgCo(c)  // what a line about a company, a piece of news or a person is about
+  : c.object === "event" ? `${chgCo(c)}${c.title ? ` <span>· ${esc(c.title)}</span>` : ""}` : `${esc(c.title || "someone")} <span>${esc(c.company || "")}</span>`;
+function chgOther(c) {  // what was done to a company, a piece of news or a person, and the move itself: [verb, after the name, move]
+  const o = c.object, f = c.field, kind = { company: "Company", event: "News", person: "Person" }[o];
+  if (o === "company") {
+    if (f === "added") return ["added", "to your companies", `<span>${kind}</span>`];
+    if (f === "removed" || f === "deleted") return ["removed", "", `<span>${kind}</span>`];
+    if (f === "tier") return ["changed the tier of", "", `<span>${esc(c.old || "None")} →</span> ${esc(c.new || "None")}`];
+    if (f === "status") return ["reassessed", "", `<span>${esc(CO_STATUS[c.old] || c.old || "New")} →</span> ${esc(CO_STATUS[c.new] || c.new || "None")}`];
+    return [c.new ? "marked" : "unmarked", "as a company you love", "<span>Favourite</span>"];
+  }
+  if (o === "event") {
+    const type = `<span>${esc(S.labels.events[c.type] || kind)}</span>`;
+    return [f === "added" ? "recorded news at" : f === "deleted" ? "deleted news at" : f === "dismissed" ? (c.new ? "dismissed news at" : "brought back news at") : "corrected news at", "", type];
+  }
+  if (f === "stage") return ["moved", "", `<span>${esc(personLabel(c.old || "mapped"))} →</span> ${esc(personLabel(c.new || "mapped"))}`];
+  if (f === "note") return [!c.old ? "added a note to" : !c.new ? "removed your note from" : "replaced your note on", "", "<span>Note</span>"];
+  return [f === "added" ? "added" : "removed", "", `<span>${kind}</span>`];
+}
+const GUS_DID = { "company:added": n => `added ${n} compan${n === 1 ? "y" : "ies"}`, "company:tier": n => `changed the tier of ${n} companies`, "company:status": n => `reassessed ${n} companies`,
+  "event:added": n => `recorded ${n} pieces of news`, "person:added": n => `added ${n} people` };
 function chgLine(c, all) {  // one line of the timeline: when, who did what to which role and why, then the move itself
   const who = WHO[c.actor] || "Someone", role = chgRole(c), why = c.reason ? ` · <b>${esc(c.reason)}</b>` : "";
   let what, move, was = "";
-  if (c.field === "stage") {
+  if (c.object !== "role") {
+    const [verb, after, m] = chgOther(c);
+    what = `${who} ${verb} ${chgAbout(c)}${after ? " " + after : ""}`; move = m;
+    if (c.field === "note" && c.old) was = `<button class="was${chgOpen.has(c.id) ? " all" : ""}" aria-expanded="${chgOpen.has(c.id)}" title="The note before" onclick="toggleChg(${jsq(c.id)})"><span>${esc(c.old)}</span></button>`;
+  } else if (c.field === "stage") {
     const r = all.find(o => o.role === c.role && o.at === c.at && o.field === "skip_reason" && o.new);
     what = `${who} moved ${role}${r ? ` <span>· ${skipName(r.new)}</span>` : ""}`;
     move = `<span>${esc(STAGE_NAME[c.old] || c.old || "Nowhere")} →</span> ${esc(STAGE_NAME[c.new] || c.new)}`;
@@ -934,13 +961,26 @@ function whatChanged() {
   if (!CHG) return `<div class="empty">Loading what changed…</div>`;
   const all = CHG.changes;  // a reason for skipping given with the skip shows on the skip; one cleared with a move isn't news
   const shown = all.filter(c => c.field !== "skip_reason" || (c.new && !all.some(o => o.role === c.role && o.at === c.at && o.field === "stage")));
-  if (!shown.length) return `<div class="empty">Nothing changed on your roles this week.</div>`;
+  if (!shown.length) return `<div class="empty">Nothing changed this week.</div>`;
   const days = new Map();
   for (const c of shown) { const d = chgDay(c.at); if (!days.has(d)) days.set(d, []); days.get(d).push(c); }
   return [...days].map(([d, cs]) => {
     const skips = cs.filter(c => c.actor === "triage"), k = "triage:" + d, open = chgOpen.has(k);
     let grouped = false;
+    const gusKey = c => WHO[c.actor] === "Gus" && GUS_DID[c.object + ":" + c.field] ? `gus:${c.object}:${c.field}:${c.reason || ""}` : "";  // a run's work of one kind is one line that opens
+    const gus = new Map(), told = new Set();
+    for (const c of cs) { const g = gusKey(c); if (g) gus.set(g, [...(gus.get(g) || []), c]); }
     const lines = cs.map(c => {
+      const g = gusKey(c), same = g ? gus.get(g) : [];
+      if (same.length > 1) {
+        if (told.has(g)) return "";
+        told.add(g);
+        const gk = g + ":" + d, on = chgOpen.has(gk);
+        return `<article class="mv${on ? " open" : ""}"><button class="tl" onclick="toggleChg(${jsq(gk)})" aria-expanded="${on}">
+        <time datetime="${esc(c.at)}">${chgTime(c.at)}</time><span class="tl-what"><b>Gus ${GUS_DID[c.object + ":" + c.field](same.length)}</b>${c.reason ? ` <span>· ${esc(c.reason)}</span>` : ""}</span>
+        <span class="tl-move"><span>${on ? "Close" : "Open"}</span></span></button>
+        ${on ? `<div class="mv-body">${same.map(x => `<div class="follow tl-what">${chgAbout(x)}${x.field === "tier" || x.field === "status" ? ` <span>· ${chgOther(x)[2].replace(/<\/?span>/g, "")}</span>` : ""}</div>`).join("")}</div>` : ""}</article>`;
+      }
       if (c.actor !== "triage") return chgLine(c, all);
       if (grouped) return "";
       grouped = true;

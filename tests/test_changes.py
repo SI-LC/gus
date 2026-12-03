@@ -95,7 +95,102 @@ class TriageSkips(unittest.TestCase):
         self.assertNotIn("history", json.loads(jobs.read_text())["a"])  # history is what you did: "You skipped this" depends on it
 
 
+class Watching(unittest.TestCase):
+    """Companies, news and people: what differs after a piece of work is logged, whoever did it and by whatever route."""
+
+    def setUp(self):
+        d = self.dir = Path(tempfile.mkdtemp())
+        self.files = {n: d / f"{n}.json" for n in ("jobs", "companies", "events", "people")}
+        self.write("companies", {"Acme": {"status": "watched", "fit": 8}, "Borealis": {"status": "candidate"}})
+        self.write("events", {"acme:funding:2026-01-01": {"account": "Acme", "type": "funding", "summary": "Series B", "date": "2026-01-01"},
+                              "role:gh:acme:1": {"account": "Acme", "type": "role_posted", "summary": "Senior PM"}})
+        self.write("people", {"sam-jones@acme": {"name": "Sam Jones", "company": "Acme"}})
+        for name, f in (("JOBS", "jobs"), ("COMPANIES", "companies"), ("EVENTS", "events"), ("PEOPLE", "people")):
+            p = mock.patch.object(changes, name, self.files[f])
+            p.start()
+            self.addCleanup(p.stop)
+
+    def write(self, name, data):
+        self.files[name].write_text(json.dumps(data))
+
+    def stored(self, name):
+        return json.loads(self.files[name].read_text())
+
+    def logged(self):
+        return [(c["object"], c["key"], c["field"], c["old"], c["new"], c["actor"]) for c in changes.all_changes(self.files["jobs"])]
+
+    def test_an_agent_that_edits_the_files_itself_is_still_logged(self):
+        with changes.watching("research", "Catching up on your companies"):
+            c = self.stored("companies")
+            c["Acme"]["fit"] = 6  # tier A to C, though no tier is stored
+            c["Borealis"]["status"] = "watched"
+            c["Cinder"] = {"status": "candidate"}
+            self.write("companies", c)
+            self.write("events", {**self.stored("events"), "acme:launch:2026-02-01": {"account": "Acme", "type": "launch", "summary": "Shipped v2"}})
+            self.write("people", {**self.stored("people"), "ada-li@acme": {"name": "Ada Li", "company": "Acme"}})
+        self.assertEqual(sorted(self.logged()), sorted([
+            ("company", "Acme", "tier", "A", "C", "research"), ("company", "Borealis", "status", "candidate", "watched", "research"),
+("company", "Cinder", "added", None, "candidate", "research"),
+            ("event", "acme:launch:2026-02-01", "added", None, "Shipped v2", "research"), ("person", "ada-li@acme", "added", None, "Ada Li", "research")]))
+        self.assertEqual({c["reason"] for c in changes.all_changes(self.files["jobs"])}, {"Catching up on your companies"})
+        self.assertEqual(schema.check_changes(self.dir / "changes.jsonl"), [])
+
+    def test_nothing_changed_logs_nothing_and_a_roles_own_event_is_not_news(self):
+        with changes.watching("scan"):
+            e = self.stored("events")
+            e["role:gh:acme:1"]["closed"] = "2026-02-01"
+            e["role:gh:acme:2"] = {"account": "Acme", "type": "role_posted", "summary": "Group PM"}
+            self.write("events", e)
+        self.assertEqual(self.logged(), [])
+
+    def test_what_you_did_during_a_run_is_yours_alone(self):
+        with changes.watching("scan", "Full run"):
+            with changes.watching("you"):
+                self.write("people", {"sam-jones@acme": {"name": "Sam Jones", "company": "Acme", "stage": "contacted"}})
+            self.write("companies", {**self.stored("companies"), "Acme": {"status": "watched", "fit": 8, "favourite": True}})
+        self.assertEqual(self.logged(), [("person", "sam-jones@acme", "stage", "mapped", "contacted", "you"),
+                                         ("company", "Acme", "favourite", None, True, "scan")])
+
+    def test_a_removed_company_says_only_that_and_a_dismissed_event_and_a_note_are_logged(self):
+        with changes.watching("you"):
+            self.write("companies", {"Acme": {"status": "rejected", "vetoed": True}, "Borealis": {"status": "candidate"}})
+            e = self.stored("events")
+            e["acme:funding:2026-01-01"]["closed"] = "2026-02-01"
+            self.write("events", e)
+            self.write("people", {"sam-jones@acme": {"name": "Sam Jones", "company": "Acme", "note": "Met at a meetup"}})
+        self.assertEqual(self.logged(), [("company", "Acme", "removed", None, True, "you"),
+                                         ("event", "acme:funding:2026-01-01", "dismissed", None, True, "you"),
+                                         ("person", "sam-jones@acme", "note", None, "Met at a meetup", "you")])
+
+    def test_each_line_reads_without_opening_anything(self):
+        with changes.watching("you"):
+            e = self.stored("events")
+            e["acme:funding:2026-01-01"]["closed"] = "2026-02-01"
+            self.write("events", e)
+            self.write("people", {"sam-jones@acme": {"name": "Sam Jones", "company": "Acme", "stage": "replied"}})
+        got = {c["object"]: (c["company"], c["title"]) for c in changes.named(changes.all_changes(self.files["jobs"]), {})}
+        self.assertEqual(got, {"event": ("Acme", "Series B"), "person": ("Acme", "Sam Jones")})
+
+    def test_work_that_fails_still_logs_what_it_did_and_a_broken_log_never_breaks_the_work(self):
+        with self.assertRaises(RuntimeError):
+            with changes.watching("research"):
+                self.write("companies", {**self.stored("companies"), "Cinder": {"status": "candidate"}})
+                raise RuntimeError("the run stopped")
+        self.assertEqual(self.logged(), [("company", "Cinder", "added", None, "candidate", "research")])
+        with mock.patch.object(changes, "snapshot", side_effect=OSError):
+            with changes.watching("you"):
+                pass
+
+
 class Schema(unittest.TestCase):
+    def test_a_line_about_a_company_is_checked_against_its_own_fields(self):
+        d = Path(tempfile.mkdtemp())
+        line = {"id": "chg_1", "at": "2026-01-01T00:00:00+00:00", "object": "company", "key": "Acme", "field": "tier", "old": "B", "new": "A", "actor": "claude"}
+        (d / "changes.jsonl").write_text("\n".join(json.dumps(c) for c in (line, {**line, "field": "stage"}, {**line, "object": "move"},
+                                                                          {k: v for k, v in line.items() if k != "key"})) + "\n")
+        errs = schema.check(d)["changes"]
+        self.assertEqual([e.split(":")[0] for e in errs], ["line 2", "line 3", "line 4"])
+
     def test_the_log_is_checked_line_by_line(self):
         d = Path(tempfile.mkdtemp())
         good = changes.diff("a", {}, {"note": "x"}, "claude", "asked")
