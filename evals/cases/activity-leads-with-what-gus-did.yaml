@@ -1,14 +1,24 @@
 id: activity-leads-with-what-gus-did
-requirement: Activity tells me first what Gus did for me this month and whether everything is working, and only then what the AI used.
+requirement: Activity opens on what changed. One click tells me whether everything is working, and another what Gus did for me this month and what the AI used.
 given: scanned
 check:
   - open Activity
-  - see "read and scored in"
-  - see "of reading saved"
-  - see "Is everything working?"
+  - see "What changed"
+  - '"All" is picked'
+  - '"What changed" appears before "Is everything working?"'
+  - '"Is everything working?" appears before "This month"'
+  - not see "Job boards"
+  - not see "Claude today"
+  - click "Is everything working?"
   - see "Job boards"
   - see "All worked"
-  - '"Job boards" appears before "Claude today"'
   - not see "never"
   - not see "Job boards that didn't work"
-judge: Can I tell at a glance what Gus has done and whether anything is broken, without reading a grid of numbers?
+  - not see "Claude today"
+  - click "This month"
+  - see "read and scored in"
+  - see "of reading saved"
+  - see "Roles read each day"
+  - '"of reading saved" appears before "Claude today"'
+  - not see "Job boards"
+judge: Can I tell at a glance what changed, and find in one click whether anything is broken or what Gus did this month, without reading a grid of numbers?

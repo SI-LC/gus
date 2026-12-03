@@ -5,7 +5,9 @@ check:
   - banner says "Claude's limit is reached"
   - banner says "weekly limit"
   - open Activity
+  - click "Is everything working?"
   - see "Claude's limit was reached"
+  - click "This month"
   - see "Days Claude's limit was reached this month"
   - open Settings
   - see "You've hit your weekly limit"

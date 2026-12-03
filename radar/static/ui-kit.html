@@ -219,7 +219,7 @@
     <span class="tl-move"><span>Note</span></span></div>
     <button class="was" aria-expanded="false"><span>Spoke to the hiring manager at the meetup. Wants someone who has run a payments roadmap; follow up after the Series C news.</span></button></article>
   <h3 class="day">Yesterday</h3>
-  <article class="mv"><button class="tl"><time>07:15</time><span class="tl-what"><b>Triage skipped 12 roles</b> <span>scoring under 5</span></span>
+  <article class="mv"><button class="tl"><time>07:15</time><span class="tl-what"><b>Gus skipped 12 roles</b> <span>scoring under 5</span></span>
     <span class="tl-move"><span>Open</span></span></button></article>
   <p class="kit-use sub kit-gap">A <code>.day</code> heading over each day, newest first, then one <code>.tl</code> line for each thing that happened: the time, who did what to which role and, in bold, why, then in <code>.tl-move</code> the move itself, from and to. Many of one kind (a scan's skips) are one line that opens. <code>.was</code> holds the text a change replaced, 2 lines until it's clicked.</p>
 
@@ -227,8 +227,8 @@
   <div class="tabs chips-row" role="group" aria-label="Show">
     <a href="#" class="on">New <span class="sub">12</span></a><a href="#">Closed ads <span class="sub">3</span></a><a href="#">Skipped <span class="sub">40</span></a>
   </div>
-  <div class="tabs" role="tablist"><a href="#" class="on">AI</a><a href="#">Matching</a><a href="#">Schedule</a></div>
-  <p class="kit-use sub kit-gap"><code>.tabs.chips-row</code> filters a list and shows each count. Plain <code>.tabs</code> switch sections of one screen.</p>
+  <div class="tabs" role="tablist"><a href="#" class="on">AI</a><a href="#">Matching</a><a href="#">Schedule</a><a href="#"><span class="pill warm">Is everything working?</span></a></div>
+  <p class="kit-use sub kit-gap"><code>.tabs.chips-row</code> filters a list and shows each count. Plain <code>.tabs</code> switch sections of one screen. A tab whose section can go wrong wears a <code>.pill</code>, so its dot says so before it's opened. A filter sits inside the section it filters, never above the tabs.</p>
 
   <div class="section">Form field</div>
   <div class="field"><label for="kit-f1">Minimum score</label><div><input type="number" id="kit-f1" value="7"></div><div class="help">Roles under this score stay out of your inbox.</div></div>

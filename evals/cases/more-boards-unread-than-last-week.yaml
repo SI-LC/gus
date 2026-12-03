@@ -3,6 +3,7 @@ requirement: When Gus stops reading a job board it could read a week ago, Activi
 given: scanned with a board that says no
 check:
   - open Activity
+  - click "Is everything working?"
   - 'see "1 new in the last week: Quillmere"'
   - see "Job boards not read each day"
   - see "Companies without a job board"

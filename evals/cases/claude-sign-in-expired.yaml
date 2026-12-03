@@ -5,6 +5,7 @@ check:
   - banner says "Your Claude sign-in expired"
   - banner says "Sign in with Claude"
   - open Activity
+  - click "Is everything working?"
   - see "Sign-in expired"
   - click "Sign in with Claude"
   - see "Open Claude's sign-in page"
@@ -14,5 +15,6 @@ check:
   - no banner
   - open Pipeline
   - open Activity
+  - click "Is everything working?"
   - not see "Sign-in expired"
 judge: Would I know within a day that scoring had stopped, and could I fix it from my phone?
