@@ -155,8 +155,20 @@ def run(playbook: str) -> str:
     cfg = load_config()
     ai.check_budget(cfg)  # before anything is fetched: a run that can't start shouldn't spend on X
     started = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
+    from radar import changes
+    with changes.watching("research", WHY[playbook]):  # the agent edits the data files itself, so what it changed is read off them
+        report = _run(playbook, cfg)
+    (DATA / "runs").mkdir(parents=True, exist_ok=True)
+    (DATA / "runs" / f"{playbook}-{started}-report.md").write_text(report)
+    return report
+
+
+WHY = {"discover": "Finding new companies", "watchlist": "Catching up on your companies", "moves": "Picking who to contact", "inbox": "Reading your emails"}
+
+
+def _run(playbook: str, cfg: dict) -> str:
     if playbook == "inbox":
-        report = ai.run(INBOX_PROMPT, task="agent", tools=OFFLINE, deny=DENY + ["WebSearch", "WebFetch"], timeout=1200)
+        return ai.run(INBOX_PROMPT, task="agent", tools=OFFLINE, deny=DENY + ["WebSearch", "WebFetch"], timeout=1200)
     else:
         refresh()
         waiting = brief(playbook)
@@ -169,10 +181,7 @@ def run(playbook: str) -> str:
         prompt += GIVEN.format(playbook=playbook, profile=_text(ROOT / "profile" / "profile.md"), steps=_text(ROOT / "prompts" / f"{playbook}.md"))
         if waiting is not None:
             prompt += GIVEN_BRIEF.format(brief=json.dumps(waiting, indent=1, ensure_ascii=False))
-        report = ai.run(prompt, task="agent", tools=TOOLS, deny=DENY + NO_EMAIL, timeout=3600, settings=GUARD)
-    (DATA / "runs").mkdir(parents=True, exist_ok=True)
-    (DATA / "runs" / f"{playbook}-{started}-report.md").write_text(report)
-    return report
+        return ai.run(prompt, task="agent", tools=TOOLS, deny=DENY + NO_EMAIL, timeout=3600, settings=GUARD)
 
 
 if __name__ == "__main__":

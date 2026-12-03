@@ -79,6 +79,8 @@ def step(page, text):
         claude_changes(page, m[1], m[3], title=m[2])
     elif m := re.fullmatch(r'Claude points "(.+)" at "(.+)", saying "(.+)"', text):
         claude_changes(page, m[1], m[3], url=m[2])
+    elif m := re.fullmatch(r'Claude puts "(.+)" in tier ([ABC]), saying "(.+)"', text):  # a company, the same way
+        claude_tool(page, "update_company", {"company": m[1], "tier": m[2], "reason": m[3]})
     elif text == "reload":
         page.reload()
         page.locator("#main h1").first.wait_for(timeout=WAIT_MS)
@@ -86,18 +88,20 @@ def step(page, text):
         raise ValueError(f"Unknown step: {text}")
 
 
-def claude_changes(page, role, reason, **change):
-    """Turn on "Let Claude make changes", find the role by its title and change it through /mcp, with a reason."""
+def claude_tool(page, name, arguments):
+    """Turn on "Let Claude make changes" and call one of Gus's tools through /mcp, as Claude in a chat would."""
     base = "/".join(page.url.split("/")[:3])
     page.request.post(f"{base}/api/settings", data={"changes": {"mcp_allow_writes": True}})
+    reply = page.request.post(f"{base}/mcp", data={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                                     "params": {"name": name, "arguments": arguments}}).json()
+    out = json.loads(reply["result"]["content"][0]["text"])
+    assert "error" not in out, f"{name}: {out['error']}"
+    return out
 
-    def tool(name, arguments):
-        reply = page.request.post(f"{base}/mcp", data={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                                                         "params": {"name": name, "arguments": arguments}}).json()
-        out = json.loads(reply["result"]["content"][0]["text"])
-        assert "error" not in out, f"{name}: {out['error']}"
-        return out
 
+def claude_changes(page, role, reason, **change):
+    """Find the role by its title and change it through /mcp, with a reason."""
+    tool = lambda name, arguments: claude_tool(page, name, arguments)
     roles = [r for r in tool("list_roles", {"query": role, "stage": ["new", "shortlisted", "preparing", "applied",
                                                                     "interviewing", "closed", "skipped"]})["roles"]
              if r.get("title") == role]

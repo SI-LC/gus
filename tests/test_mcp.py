@@ -15,7 +15,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from radar import accounts as A, events as E, jobs as J, links, mcp, network, server, settings
+from radar import accounts as A, changes, events as E, jobs as J, links, mcp, network, schema, server, settings
 
 MATRIX = {"list_roles", "get_role", "create_role", "update_role", "list_changes",
           "list_companies", "get_company", "create_company", "update_company",
@@ -71,6 +71,7 @@ class World(unittest.TestCase):
                  (E, "COMPANIES", "companies"), (network, "COMPANIES", "companies"),
                  (A, "EVENTS", "events"), (E, "EVENTS", "events"), (A, "PEOPLE", "people"), (network, "PEOPLE", "people"),
                  (A, "MOVES", "moves"), (E, "MOVES", "moves"), (network, "NETWORK", "network"),
+                 (changes, "JOBS", "jobs"), (changes, "COMPANIES", "companies"), (changes, "EVENTS", "events"), (changes, "PEOPLE", "people"),
                  (settings, "USER", "settings"), (settings, "SECRETS", "secrets")]
         self.patches = [mock.patch.object(m, name, files[f]) for m, name, f in swaps] + \
                        [mock.patch.object(mcp, "DATA", d), mock.patch.object(mcp, "LOG", d / "mcp.log"),
@@ -298,7 +299,7 @@ class Tools(World):
 
     def test_a_parameter_the_tool_doesnt_have_is_refused_not_dropped(self):
         self.writes()
-        for name, args, wrong in [("update_event", {"event_id": "acme:funding:1", "url": "https://x/new"}, "url"),
+        for name, args, wrong in [("update_event", {"event_id": "acme:funding:1", "url": "https://x/new", "reason": "said so"}, "url"),
                                   ("update_move", {"move_id": self.move_id, "status": "done", "note": "sent"}, "note"),
                                   ("update_role", {"role_id": "gh:acme:2", "stage": "skipped", "reason": "x", "why": "y"}, "why"),
                                   ("list_roles", {"status": "new"}, "status")]:
@@ -310,24 +311,24 @@ class Tools(World):
 
     def test_a_value_of_the_wrong_kind_is_refused_not_taken_as_yes(self):
         self.writes()
-        out = mcp.call("update_event", {"event_id": "acme:funding:1", "dismissed": "no"})
+        out = mcp.call("update_event", {"event_id": "acme:funding:1", "dismissed": "no", "reason": "said so"})
         self.assertIn("dismissed must be true or false", out["error"])
         self.assertNotIn("closed", self.stored("events")["acme:funding:1"])
-        out = mcp.call("update_company", {"company": "Acme", "favourite": "no"})
+        out = mcp.call("update_company", {"company": "Acme", "favourite": "no", "reason": "said so"})
         self.assertIn("favourite must be true or false", out["error"])
         self.assertFalse(self.stored("companies")["Acme"].get("favourite"))
         for degree in (4, "second", True):
-            self.assertIn("degree must be one of", mcp.call("update_person", {"person_id": "sam-jones@acme", "degree": degree})["error"])
+            self.assertIn("degree must be one of", mcp.call("update_person", {"person_id": "sam-jones@acme", "degree": degree, "reason": "said so"})["error"])
         self.assertIn("kind must be one of", mcp.call("create_person", {"name": "Al B", "company": "Acme", "kind": "boss"})["error"])
         self.assertNotIn("[", mcp.call("create_event", {"company": "Acme", "type": "party", "url": "https://x/y", "date": TODAY})["error"])
 
     def test_a_change_that_changes_nothing_is_refused(self):
         self.writes()
-        self.assertIn("Give a type", mcp.call("update_event", {"event_id": "acme:funding:1"})["error"])
-        out = mcp.call("update_person", {"person_id": "sam-jones@acme", "note": "met at a meetup", "via": "Jo"})
+        self.assertIn("Give a type", mcp.call("update_event", {"event_id": "acme:funding:1", "reason": "said so"})["error"])
+        out = mcp.call("update_person", {"person_id": "sam-jones@acme", "note": "met at a meetup", "via": "Jo", "reason": "said so"})
         self.assertIn("via is saved with degree", out["error"])
         self.assertNotIn("note", self.stored("people")["sam-jones@acme"])
-        mcp.call("update_person", {"person_id": "sam-jones@acme", "degree": 2, "via": "Jo"})
+        mcp.call("update_person", {"person_id": "sam-jones@acme", "degree": 2, "via": "Jo", "reason": "said so"})
         self.assertEqual(self.stored("people")["sam-jones@acme"]["via"], "Jo")
 
     def test_a_filter_that_matches_nothing_by_mistake_is_refused(self):
@@ -346,7 +347,32 @@ class Tools(World):
         base = {"company": "Acme", "type": "funding", "url": "https://x/y", "date": TODAY}
         self.assertIn("url must be a web link", mcp.call("create_event", {**base, "url": "x"})["error"])
         self.assertIn("date must be a real day", mcp.call("create_event", {**base, "date": "last week"})["error"])
-        self.assertIn("date must be a real day", mcp.call("update_event", {"event_id": "acme:funding:1", "date": "soon"})["error"])
+        self.assertIn("date must be a real day", mcp.call("update_event", {"event_id": "acme:funding:1", "date": "soon", "reason": "said so"})["error"])
+
+    def test_what_claude_does_to_a_company_news_or_a_person_is_logged_with_its_reason(self):
+        self.writes()
+        mcp.call("update_company", {"company": "Acme", "tier": "B", "favourite": True, "reason": "it just raised"})
+        made = mcp.call("create_event", {"company": "Acme", "type": "launch", "summary": "Shipped v2", "url": "https://x/v2", "date": TODAY})
+        mcp.call("update_event", {"event_id": made["event_id"], "dismissed": True, "reason": "old news"})
+        mcp.call("update_person", {"person_id": "sam-jones@acme", "stage": "replied", "reason": "Sam wrote back"})
+        got = [(c["about"], c["field"], c["old"], c["new"], c["who"], c["reason"]) for c in mcp.call("list_changes", {})["changes"]][::-1]
+        self.assertEqual(sorted(got[:2]), [("company", "favourite", None, True, "claude", "it just raised"), ("company", "tier", "A", "B", "claude", "it just raised")])
+        self.assertEqual(got[2:], [("event", "added", None, "Shipped v2", "claude", None), ("event", "dismissed", None, True, "claude", "old news"),
+                                   ("person", "stage", "mapped", "replied", "claude", "Sam wrote back")])
+        news = mcp.call("list_changes", {"about": "event"})["changes"]
+        self.assertEqual([(c["event_id"], c["company"], c["title"]) for c in news], [(made["event_id"], "Acme", "Shipped v2")] * 2)
+        self.assertEqual(mcp.call("list_changes", {"about": "person"})["changes"][0]["title"], "Sam Jones")
+        self.assertIn("error", mcp.call("list_changes", {"about": "moves"}))
+        self.assertEqual(schema.check_changes(self.d / "changes.jsonl"), [])
+
+    def test_removing_a_company_is_one_line_and_a_failed_change_logs_nothing(self):
+        self.writes()
+        with mock.patch.object(server, "veto", lambda name: self.files["companies"].write_text(json.dumps(
+                {**self.stored("companies"), name: {"status": "rejected", "vetoed": True}}))):
+            mcp.call("update_company", {"company": "Acme", "vetoed": True, "reason": "not for me"})
+        mcp.call("update_company", {"company": "Acme", "tier": "Z", "reason": "typo"})
+        got = [(c["company"], c["field"], c["new"], c["reason"]) for c in mcp.call("list_changes", {})["changes"]]
+        self.assertEqual(got, [("Acme", "removed", True, "not for me")])
 
     def test_what_changed_can_be_narrowed_and_says_when_there_is_more(self):
         self.writes()
@@ -384,14 +410,14 @@ class Tools(World):
         self.writes()
         with mock.patch.object(server, "add_company", lambda body: {"ok": True, "name": body["name"], "board": "lever:new", "open_roles": 3}):
             self.assertEqual(mcp.call("create_company", {"company": "New Co"}), {"ok": True, "company": "New Co", "board": "lever:new", "open_roles": 3})
-        self.assertTrue(mcp.call("update_company", {"company": "acme", "tier": "B", "favourite": True})["ok"])
+        self.assertTrue(mcp.call("update_company", {"company": "acme", "tier": "B", "favourite": True, "reason": "said so"})["ok"])
         c = self.stored("companies")["Acme"]
         self.assertEqual((c["tier"], c["tier_locked"], c["favourite"]), ("B", True, True))
         with mock.patch.object(server, "veto") as veto:
-            self.assertTrue(mcp.call("update_company", {"company": "Acme", "vetoed": True})["ok"])
+            self.assertTrue(mcp.call("update_company", {"company": "Acme", "vetoed": True, "reason": "said so"})["ok"])
         veto.assert_called_once_with("Acme")
-        self.assertIn("error", mcp.call("update_company", {"company": "Acme", "vetoed": False}))
-        self.assertIn("error", mcp.call("update_company", {"company": "Acme", "tier": "Z"}))
+        self.assertIn("error", mcp.call("update_company", {"company": "Acme", "vetoed": False, "reason": "said so"}))
+        self.assertIn("error", mcp.call("update_company", {"company": "Acme", "tier": "Z", "reason": "said so"}))
 
     def test_news_is_listed_added_and_dismissed(self):
         self.writes()
@@ -399,7 +425,7 @@ class Tools(World):
         out = mcp.call("create_event", {"company": "acme", "type": "launch", "summary": "New arm", "url": "https://x/l", "date": TODAY})
         self.assertTrue(out["ok"])
         self.assertEqual(self.stored("events")[out["event_id"]]["account"], "Acme")
-        self.assertTrue(mcp.call("update_event", {"event_id": out["event_id"], "dismissed": True})["ok"])
+        self.assertTrue(mcp.call("update_event", {"event_id": out["event_id"], "dismissed": True, "reason": "said so"})["ok"])
         self.assertEqual(mcp.call("list_events", {"company": "Acme"})["total"], 1)
         self.assertIn("company", mcp.call("create_event", {"company": "Nobody", "type": "launch", "url": "https://x", "date": TODAY})["error"])
 
@@ -408,10 +434,10 @@ class Tools(World):
         self.assertEqual([p["person_id"] for p in mcp.call("list_people", {"company": "Acme", "stage": "mapped"})["people"]], ["sam-jones@acme"])
         out = mcp.call("create_person", {"name": "Ada Li", "company": "Acme", "kind": "recruiter", "evidence": "Emailed me"})
         self.assertEqual((out["person_id"], out["created"]), ("ada-li@acme", True))
-        self.assertTrue(mcp.call("update_person", {"person_id": "ada-li@acme", "stage": "replied"})["ok"])
+        self.assertTrue(mcp.call("update_person", {"person_id": "ada-li@acme", "stage": "replied", "reason": "said so"})["ok"])
         self.assertEqual(self.stored("people")["ada-li@acme"]["stage"], "replied")
         self.assertIn("error", mcp.call("create_person", {"name": "X Y", "company": "Nobody"}))
-        self.assertIn("error", mcp.call("update_person", {"person_id": "ada-li@acme", "stage": "hired"}))
+        self.assertIn("error", mcp.call("update_person", {"person_id": "ada-li@acme", "stage": "hired", "reason": "said so"}))
 
     def test_a_move_is_marked_done_without_losing_what_came_of_it(self):
         self.writes()

@@ -528,6 +528,9 @@ def add_job(body):
 
 
 DETAILS = {"title": 200, "location": 120}
+# The requests that can change a company, a piece of news or a person
+LOGGED = {"/api/account", "/api/company/add", "/api/company/veto", "/api/company/board", "/api/event", "/api/person", "/api/move",
+          "/api/role-contact", "/api/job/add", "/api/watch"}
 
 
 def get_job(jid):
@@ -792,6 +795,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True, "claude": mcp.status()})
             token = mcp.new_token(self.headers.get("Tailscale-User-Login") or "")
             return self.send(200, {"ok": True, "token": token, "claude": mcp.status()})
+        if path in LOGGED:  # what this does to your companies, news and people goes in the change log as yours
+            with changes.watching("you"):
+                return self.post(path, body)
+        return self.post(path, body)
+
+    def post(self, path, body):
         if path == "/api/job":
             return self.send(200, update_job(body))
         if path == "/api/job/score":

@@ -174,22 +174,34 @@ The funnel's first step counts fresh events, not signals.
 
 ## Change (`data/changes.jsonl`)
 
-The log of changes to your roles: one JSON object per line, appended, never edited. Each line is one field on one role.
+The log of changes to your roles, companies, news and people: one JSON object per line, appended, never edited. Each line
+is one field on one thing. It holds decisions and additions, the things someone might want to take back, not what an ad
+says or what a scan found.
 
 | Field | Meaning |
 |---|---|
 | `id` | `chg_<YYYYMMDDTHHMMSS>_<4 hex>`, sortable |
 | `at` | When, ISO time, UTC |
-| `role` | The role's id in `jobs.json` |
-| `field` | `stage`, `skip_reason`, `note`, `folder`, or `url`, `title` or `location` (as you or Claude changed them, not as Gus found them) |
-| `old`, `new` | The value before and after; `null` when there was none. A replaced note keeps its full old text here |
-| `actor` | `you` (the cockpit), `claude` (MCP) or `triage` (the automatic skip of a role scoring under 5) |
-| `reason` | Why, in a sentence. Always there from Claude, whose `update_role` needs one; `scored N/10` from triage |
+| `role` | On a line about a role: its id in `jobs.json` |
+| `object`, `key` | On any other line: `company`, `event` or `person`, and its key in that file. A line with no `object` is about a role |
+| `field` | On a role: `stage`, `skip_reason`, `note`, `folder`, or `url`, `title` or `location` (as you or Claude changed them, not as Gus found them). On a company: `added`, `removed` (vetoed), `deleted`, `status`, `tier` (the tier it shows in, stored or worked out from its fit) or `favourite`. On an event: `added`, `deleted`, `dismissed`, `type`, `summary` or `date`. On a person: `added`, `deleted`, `stage` or `note` |
+| `old`, `new` | The value before and after; `null` when there was none. A replaced note keeps its full old text here. An `added` line's `new` is the company's status, the event's summary or the person's name |
+| `actor` | `you` (the cockpit), `claude` (MCP), `triage` (the automatic skip of a role scoring under 5), `research` (the research agent: discover, watchlist, moves, inbox) or `scan` (anything else a run did) |
+| `reason` | Why, in a sentence. Always there from Claude on a role, a company, an event or a person it updated, whose tools need one; `scored N/10` from triage; what the run was doing from `research` and `scan` |
 
-Only `server.update_job` and triage's skip write it, while holding the jobs lock. What the ad says (description,
-`last_seen`) isn't logged, nor is a description you or Claude replaced: the role is scored again instead. A role's `history` stays what you did to its stage: triage's
-skip is in the log, not in `history`. Activity shows the last 7 days (`/api/changes`), and Claude reads it with
-`list_changes`.
+A role's lines are written by `server.update_job` and triage's skip, while holding the jobs lock. What the ad says
+(description, `last_seen`) isn't logged, nor is a description you or Claude replaced: the role is scored again instead. A
+role's `history` stays what you did to its stage: triage's skip is in the log, not in `history`.
+
+Companies, news and people are changed from many places, and the research agent edits their files itself, so nothing
+there logs its own change. `changes.watching` reads the three files before and after a piece of work and logs what
+differs: around each cockpit request that can change them (`you`), each of Claude's tools that writes (`claude`), each
+research run (`research`) and each run from the queue (`scan`). A change someone else logged in the meantime isn't
+logged twice. A `role:` event follows its role and isn't logged. Research fields on a company (product, headcount and
+the rest) aren't logged either.
+
+Activity shows the last 7 days (`/api/changes`), a run's work of one kind as one line that opens, and Claude reads the
+log with `list_changes`.
 
 ## Everything else
 
