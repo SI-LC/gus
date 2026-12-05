@@ -98,6 +98,13 @@ def state():
                       "website": c.get("website"), "website_broken": bool(c.get("website_broken")),
                       "last_contacted": str(touched) if touched else None})
     guesses = [{"name": n, **c["board_guess"]} for n, c in companies.items() if c.get("board_guess") and not c.get("vetoed")]
+    chosen = lambda c: bool(c.get("favourite") or c.get("tier_locked"))
+    boardless = sorted(({"name": n, "tier": None if A.tier(c) == "-" else A.tier(c), "watched": c.get("status") == "watched",
+                         "favourite": bool(c.get("favourite")), "product": c.get("product"), "careers_url": c.get("careers_url"),
+                         "careers_url_broken": bool(c.get("careers_url_broken")), "careers_checked": c.get("careers_checked"),
+                         "guess_checked": c.get("guess_checked"), "guess": c.get("board_guess"), "no_board": bool(c.get("no_board"))}
+                        for n, c in boardhealth.boardless(companies).items()),  # the ones you chose first, then by tier, then the ones Gus is still weighing up
+                       key=lambda r: (not chosen(companies[r["name"]]), not r["watched"], r["tier"] or "Z", r["name"].lower()))
     shown = sorted(moves.values(), key=lambda m: m.get("created", ""), reverse=True)[:60]
     for m in shown:  # the event a move is built on, as it is now
         ev = stored_events.get(m.get("event_id") or "")
@@ -114,6 +121,7 @@ def state():
         "events": sorted((E.decorate(dict(e, id=eid)) for eid, e in stored_events.items()),
                          key=lambda e: (not e["fresh"], -e["strength"], e["age_days"] if e["age_days"] is not None else 999)),
         "board_guesses": guesses,
+        "boardless": boardless,
         "websites": {role_key({"company": n})[0]: c["website"] for n, c in companies.items() if c.get("website") and not c.get("vetoed")},
         "people": {pid: dict(p, id=pid, distance=dist[pid]) for pid, p in people.items()},
         "moves": shown,
@@ -448,6 +456,54 @@ def add_company(body):
     return {"ok": True, "name": name, "board": f"{hit[0]}:{hit[1]}" if hit else None, "open_roles": hit[2] if hit else 0}
 
 
+def find_board(body):
+    """Look for one company's job board now, for "Look again" on a company without one. With an address (its careers page, or
+    the board itself) Gus reads that and watches the board it names. Without one, or when the address names no board, it tries
+    the company's name, and a board found that way waits for you to say it's theirs."""
+    from radar import resolve
+    name, address = str(body.get("name") or ""), "".join(str(body.get("address") or "").split())
+    rec = read(COMPANIES, {}).get(name)
+    if rec is None:
+        return {"error": "Gus can't find that company any more. Reload the page."}
+    if address and not re.match(r"https?://", address):
+        address = "https://" + address
+    kind, hit = resolve.look_again(name, rec, address or None)  # network, outside the lock
+    board = f"{hit[0]}:{hit[1]}" if hit else None
+    if kind == "board":
+        resolve.add_board(name, hit[0], hit[1])
+    with locked(COMPANIES) as companies:
+        c = companies.get(name)
+        if c is None:
+            return {"error": "Gus can't find that company any more. Reload the page."}
+        if address:
+            c["careers_url"] = address
+            c.pop("careers_url_broken", None)
+        c.pop("no_board", None)  # asking Gus to look says there may be one after all
+        if kind == "board":
+            c["board"] = board
+            c.pop("board_guess", None)
+        else:
+            c["guess_checked"] = now()[:10]
+            if hit:
+                c["board_guess"] = resolve.guess_record(hit, now()[:10])
+    return {"ok": True, "found": kind if hit else None, "board": board, "open_roles": hit[2] if hit else 0}
+
+
+def set_no_board(body):
+    """You've looked and this company has no job board to find, or you've changed your mind. Gus stops guessing at one and
+    stops counting the company as unread. Its news, its people and reading its careers page carry on."""
+    with locked(COMPANIES) as companies:
+        c = companies.get(str(body.get("name") or ""))
+        if c is None:
+            return {"error": "Gus can't find that company any more. Reload the page."}
+        if body.get("none", True):
+            c["no_board"] = True
+            c.pop("board_guess", None)
+        else:
+            c.pop("no_board", None)
+    return {"ok": True}
+
+
 def watch_company(name, careers=None):
     """Make a company an account and watch its public job board, if it has one Gus can find. Returns (ats, slug, open roles) or None.
     Nobody looks at this board before it's watched, so only its careers address or its whole name will do. A board that matches
@@ -529,7 +585,7 @@ def add_job(body):
 
 DETAILS = {"title": 200, "location": 120}
 # The requests that can change a company, a piece of news or a person
-LOGGED = {"/api/account", "/api/company/add", "/api/company/veto", "/api/company/board", "/api/event", "/api/person", "/api/move",
+LOGGED = {"/api/account", "/api/company/add", "/api/company/veto", "/api/company/board", "/api/company/find-board", "/api/company/no-board", "/api/event", "/api/person", "/api/move",
           "/api/role-contact", "/api/job/add", "/api/watch"}
 
 
@@ -846,6 +902,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, add_company(body))
             if path == "/api/account":
                 return self.send(200, update_account(body))
+            if path == "/api/company/find-board":
+                return self.send(200, find_board(body))
+            if path == "/api/company/no-board":
+                return self.send(200, set_no_board(body))
             if path == "/api/network/import":
                 from radar import network
                 n = network.import_text(str(body.get("text", "")))

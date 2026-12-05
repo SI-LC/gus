@@ -266,6 +266,11 @@ def companies() -> dict:
     out["Lanternfield"] = {"status": "candidate", "added": day(1), "source": "discover agent", "signal": "Raised a seed round for agent testing",
                            "board_guess": {"board": "greenhouse:lanternfield", "url": "https://job-boards.greenhouse.io/lanternfield",
                                            "open_roles": 3, "found": day(1)}}
+    # Companies with no board Gus can read: one whose careers page names none, one with no careers address, one you said has none
+    out["Marrowgate"] = {"status": "watched", "added": day(30), "fit": 8, "tier": "A", "favourite": True, "product": "Ledger for shipping firms.",
+                         "careers_url": "https://marrowgate.example/careers", "careers_checked": day(6), "guess_checked": day(3)}
+    out["Pellwick"] = {"status": "watched", "added": day(20), "fit": 6, "product": "Booking tool for small theatres.", "guess_checked": day(9)}
+    out["Thistlewade"] = {"status": "watched", "added": day(40), "fit": 5, "product": "Seed-stage agent for surveyors.", "no_board": True}
     return out
 
 
