@@ -189,7 +189,7 @@ def list_changes(a):
     ids = {"role": "role_id", "company": "company", "event": "event_id", "person": "person_id"}
     out["changes"] = [{"change_id": c.get("id"), "at": c.get("at"), "about": c["object"], ids[c["object"]]: c.get("role") or c.get("key"),
                        "company": c.get("company"), "title": c.get("title"),
-                       "field": c.get("field"), "old": c.get("old"), "new": c.get("new"), "who": c.get("actor"), "reason": c.get("reason")} | ({"run_id": c["run"]} if c.get("run") else {})
+                       "field": c.get("field"), "old": c.get("old"), "new": c.get("new"), "who": c.get("actor"), "reason": c.get("reason")} | ({"run_id": c["run"]} if c.get("run") else {}) | ({"undoes": c["undoes"]} if c.get("undoes") else {})
                       for c in changes.named(out["changes"], read(JOBS, {}))]
     if "more" in out:
         out["more"] += " Or narrow it with since, until, who, about or role_id."

@@ -140,6 +140,7 @@ def run_case(browser, case, scanned) -> str:
     try:
         world.start()
         page = browser.new_page()
+        page.on("dialog", lambda d: d.accept())  # a case that taps something Gus asks about first means yes
         problems = []
         page.on("pageerror", lambda e: problems.append(f"Script error: {e}"))
         page.on("console", lambda m: problems.append(f"Console error: {m.text}") if m.type == "error" and "net::" not in m.text else None)

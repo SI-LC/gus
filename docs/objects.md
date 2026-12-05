@@ -189,7 +189,8 @@ says or what a scan found.
 | `old`, `new` | The value before and after; `null` when there was none. A replaced note keeps its full old text here. An `added` line's `new` is the company's status, the event's summary or the person's name |
 | `actor` | `you` (the cockpit), `claude` (MCP), `triage` (the automatic skip of a role scoring under 5), `research` (the research agent: discover, watchlist, moves, inbox) or `scan` (anything else a run did, and a closed role returned to new because its ad is back) |
 | `run` | On a line Gus made during a run (`triage`, `research` or `scan`): that run's id in `runs.jsonl`. Never on your lines or Claude's, whenever they were made |
-| `reason` | Why, in a sentence. Always there from Claude on a role, a company, an event or a person it updated, whose tools need one; `scored N/10` from triage; `its ad is back on the board` from the scan on a role; what the run was doing from `research` and `scan` on anything else |
+| `undoes` | On a line of yours made by Undo: the id of the line it took back. That line then shows as undone and can't be undone again |
+| `reason` | Why, in a sentence. On a line made by Undo: "Undid what Gus did" or "Undid what Claude did". Always there from Claude on a role, a company, an event or a person it updated, whose tools need one; `scored N/10` from triage; `its ad is back on the board` from the scan on a role; what the run was doing from `research` and `scan` on anything else |
 
 A role's lines are written by `server.update_job`, triage's skip and the scan's return of a closed role, while holding the jobs lock. What the ad says
 (description, `last_seen`) isn't logged, nor is a description you or Claude replaced: the role is scored again instead. A
@@ -204,6 +205,13 @@ the rest) aren't logged either.
 
 Activity shows the last 7 days (`/api/changes`), a run's work of one kind as one line that opens, and Claude reads the
 log with `list_changes`.
+
+**Undo** (`POST /api/undo`, `changes.Undo`) takes back one line Gus or Claude made, never one of yours, for 30 days,
+while nothing later changed the same field of the same thing and the thing is still there. It sets the field back as
+your own change, which carries `undoes`. Undoing an `added` takes the thing away for good: a company is removed and never
+added again, a piece of news is dismissed, a person is closed. A `deleted` or `removed` line has nothing kept to put
+back. `changes.taken_back` counts, of the latest 20 things Gus did and the latest 20 Claude did, how many you took back:
+Activity shows it under Is everything working?, amber at 1 in 5.
 
 ## Run (`data/runs.jsonl`)
 
@@ -235,6 +243,7 @@ lines.
 
 ## Everything else
 
+- `data/activity_seen.json`: when you last opened What changed (`at`), so it can say what's new since and mark where you'd got to.
 - `data/emails.json`, `data/meetings.json`: filtered inbox snippets and calendar invites, processed by an agent with no internet access.
 - `data/demo`: there only in the demo (`python3 -m evals.demo`), a separate copy of Gus with a made-up search. The cockpit's menu says "Demo data" while it exists.
 - `data/network.json`: your LinkedIn connections (name, link, company, position, date; emails dropped).

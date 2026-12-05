@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import threading
 from datetime import datetime, timedelta, timezone
 
 from contextlib import contextmanager
@@ -71,6 +72,11 @@ def append(changes: list[dict], jobs: Path = JOBS) -> None:
         for c in changes:
             if c.get("actor") in GUS and not c.get("run"):
                 c["run"] = run
+    if getattr(_undoing, "id", None):  # you're taking something back: your lines say what, so it can't be taken back twice
+        for c in changes:
+            if c.get("actor") == "you":
+                c.setdefault("undoes", _undoing.id)
+                c.setdefault("reason", _undoing.reason)
     path = log_of(jobs)
     path.parent.mkdir(exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:
@@ -136,6 +142,63 @@ def named(changes: list[dict], roles: dict) -> list[dict]:
         else:
             p = people.get(key) or {}
             out.append({**c, "company": p.get("company"), "title": p.get("name") or (c.get("new") if c.get("field") == "added" else None)})
+    return out
+
+
+# ---- taking a change back ----
+
+UNDO_DAYS = 30  # how long Undo is offered
+TAKEN_BACK_OF = 20  # the taken-back count looks at this many of the latest changes
+_undoing = threading.local()
+
+
+@contextmanager
+def undoing(change_id: str, reason: str):
+    """While this is open, every line logged as yours on this thread says which change it takes back."""
+    _undoing.id, _undoing.reason = change_id, reason
+    try:
+        yield
+    finally:
+        _undoing.id = _undoing.reason = None
+
+
+def about(c: dict) -> tuple:
+    """What a line is about: a role, or a company, a piece of news or a person."""
+    return (c.get("object") or "role", c.get("role") or c.get("key"))
+
+
+class Undo:
+    """Which lines of the log can still be taken back, and which have been. Read once from the whole log.
+
+    Undo is for what Gus or Claude did, for UNDO_DAYS, while nothing later changed the same field of the same thing and
+    the thing is still there. A `deleted` or `removed` line has nothing kept to put back."""
+
+    def __init__(self, log: list[dict]):
+        self.undone = {c["undoes"]: c.get("at") for c in log if c.get("undoes")}
+        self.last, self.gone = {}, {}
+        for i, c in enumerate(log):
+            if c.get("undoes"):
+                continue  # your taking-back is not a later change to it: its mark is `undone`
+            self.last[(about(c), c.get("field"))] = i
+            if c.get("field") in ("deleted", "removed"):
+                self.gone[about(c)] = i
+        self.at = {c.get("id"): i for i, c in enumerate(log)}
+        self.cutoff = (datetime.now(timezone.utc) - timedelta(days=UNDO_DAYS)).isoformat(timespec="seconds")
+
+    def can(self, c: dict) -> bool:
+        i = self.at.get(c.get("id"))
+        return bool(i is not None and c.get("actor") in (*GUS, "claude") and c.get("field") not in ("deleted", "removed")
+                    and c.get("id") not in self.undone and (c.get("at") or "") >= self.cutoff
+                    and self.last.get((about(c), c.get("field"))) == i and self.gone.get(about(c), -1) < i)
+
+
+def taken_back(log: list[dict]) -> dict:
+    """Of the latest things Gus did, and the latest Claude did, how many you took back."""
+    undone = {c["undoes"] for c in log if c.get("undoes")}
+    out = {}
+    for who, actors in (("gus", GUS), ("claude", ("claude",))):
+        latest = [c for c in log if c.get("actor") in actors and c.get("field") not in ("deleted", "removed")][-TAKEN_BACK_OF:]
+        out[who] = {"of": len(latest), "undone": sum(c.get("id") in undone for c in latest)}
     return out
 
 

@@ -452,6 +452,7 @@ def fill(world: World) -> None:
     rec, steps = run_record()
     (data / "runs" / rec["report"]).write_text(RUN_REPORT)
     (data / "runs.jsonl").write_text(json.dumps(rec) + "\n")
+    (data / "activity_seen.json").write_text(json.dumps({"at": ago(2)}))  # so What changed has something new to point at
     (data / "runs" / f"{RUN_ID}.steps.jsonl").write_text("".join(json.dumps(s) + "\n" for s in steps))
     (data / "demo").write_text("Made-up data: the cockpit says so in its menu.\n")
     (world.home / "boards.json").write_text(json.dumps(boards()))
