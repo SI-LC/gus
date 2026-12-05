@@ -1,0 +1,22 @@
+id: see-the-run-behind-a-change
+requirement: When Gus changed something during a run, I can see which run it was, how many steps it took and how long, open the steps in plain words and read the run's report. Activity also says how much the last research run did.
+given: demo
+check:
+  - open Activity
+  - click "Gus recorded 3 pieces of news"
+  - see "From the run at"
+  - see "14 steps"
+  - click "See the steps"
+  - see "Searched the web"
+  - see "Read a page"
+  - not see "WebSearch"
+  - not see "Changed a data file"
+  - click "Show all 14"
+  - see "Ran a Gus command"
+  - see "Changed a data file"
+  - click "Read the report"
+  - see "A made-up run for the Gus demo"
+  - click "Is everything working?"
+  - see "14 steps"
+  - see "6 changes"
+judge: Can I check what Gus did to reach a change, without reading anything that looks like a program's log?

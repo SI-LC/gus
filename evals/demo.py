@@ -296,7 +296,8 @@ def changes() -> list:
                             "field": "stage", "old": old, "new": new, "actor": actor, **({"reason": reason} if reason else {})})
     # yesterday's research run, read off the files it edited; then Claude and you
     line = lambda n, d, hour, actor, reason, **what: {"id": f"chg_{ago(d, hour)[:19].replace('-', '').replace(':', '')}_{0xf000 + n:04x}", "at": ago(d, hour),
-                                                      **what, "actor": actor, **({"reason": reason} if reason else {})}
+                                                      **what, "actor": actor, **({"reason": reason} if reason else {}),
+                                                      **({"run": RUN_ID} if actor == "research" else {})}
     found = [(c, k, summary) for c, k, d, summary in EVENTS if d <= 4]
     out += [line(n, 1, 6, "research", "Finding new companies", object="event", key=event_id(c, k), field="added", old=None, new=summary)
             for n, (c, k, summary) in enumerate(found)]
@@ -306,6 +307,28 @@ def changes() -> list:
             line(23, 0.5, 9, "claude", "its Series C makes it a better bet", object="company", key=COMPANIES[3][0], field="tier", old="B", new="A"),
             line(24, 0.5, 11, "you", None, object="company", key=COMPANIES[1][0], field="favourite", old=None, new=True)]
     return sorted(out, key=lambda c: c["at"])
+
+
+RUN_ID = "run_demo_0001"
+RUN_REPORT = "# Finding new companies\n\nA made-up run for the Gus demo.\n\nRecorded 3 pieces of news, added Lanternfield as a company to look at, and mapped 2 people. Nothing needs you.\n"
+
+
+def run_record() -> tuple[dict, list]:
+    """Yesterday's research run as Gus keeps it: its record, and the steps it took, in plain words."""
+    at = datetime.fromisoformat(ago(1, 6))
+    found = [(c, summary) for c, k, d, summary in EVENTS if d <= 4]
+    did = [("Wrote the brief", "what's waiting, worked out before the run starts")]
+    for c, summary in found:
+        did += [("Searched the web", f"{c} {summary}"), ("Read a page", f"example.com/{slug(c)}-news")]
+    did += [("Ran a Gus command", "companies known Lanternfield"), ("Searched the web", "Lanternfield product team"), ("Read a page", "example.com/lanternfield"),
+            ("Ran a Gus command", f"events add {len(found)} records"), ("Changed a data file", "data/companies.json"),
+            ("Ran a Gus command", "people Lanternfield " + COMPANIES[3][0]), ("Ran a Gus command", "schema check")]
+    did = did[:14] + [("Read a file", "prompts/triage.md")] * max(0, 14 - len(did))
+    steps = [{"at": (at + timedelta(seconds=40 * i)).isoformat(), "what": w, "detail": d} for i, (w, d) in enumerate(did)]
+    rec = {"id": RUN_ID, "kind": "discover", "name": "Finding new companies", "at": at.isoformat(), "ended": (at + timedelta(minutes=9)).isoformat(),
+           "ok": True, "steps": len(steps), "changes": len(found) + 3, "summary": "Recorded news, added a company and mapped 2 people.",
+           "report": f"discover-{ago(1, 7)[:19].replace(':', '-')}Z.md"}
+    return rec, steps
 
 
 def person_id(name, company) -> str:
@@ -426,7 +449,10 @@ def fill(world: World) -> None:
                                                                        "no_board": 2, "no_board_watched": 1} for d in range(20, -1, -1)}))
     (data / "heartbeat.log").write_text(f"{ago(1.1)} ok\n{ago(0.1)} ok\n")
     (data / "runs").mkdir(exist_ok=True)  # yesterday's full run, so Activity has a last run to show
-    (data / "runs" / f"discover-{ago(1, 7)[:19].replace(':', '-')}Z.md").write_text("# Discover\n\nA made-up run for the Gus demo.\n")
+    rec, steps = run_record()
+    (data / "runs" / rec["report"]).write_text(RUN_REPORT)
+    (data / "runs.jsonl").write_text(json.dumps(rec) + "\n")
+    (data / "runs" / f"{RUN_ID}.steps.jsonl").write_text("".join(json.dumps(s) + "\n" for s in steps))
     (data / "demo").write_text("Made-up data: the cockpit says so in its menu.\n")
     (world.home / "boards.json").write_text(json.dumps(boards()))
     (world.home / "scores.json").write_text(json.dumps(scores()))

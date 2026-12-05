@@ -188,6 +188,7 @@ says or what a scan found.
 | `field` | On a role: `stage`, `skip_reason`, `note`, `folder`, or `url`, `title` or `location` (as you or Claude changed them, not as Gus found them). On a company: `added`, `removed` (vetoed), `deleted`, `status`, `tier` (the tier it shows in, stored or worked out from its fit) or `favourite`. On an event: `added`, `deleted`, `dismissed`, `type`, `summary` or `date`. On a person: `added`, `deleted`, `stage` or `note` |
 | `old`, `new` | The value before and after; `null` when there was none. A replaced note keeps its full old text here. An `added` line's `new` is the company's status, the event's summary or the person's name |
 | `actor` | `you` (the cockpit), `claude` (MCP), `triage` (the automatic skip of a role scoring under 5), `research` (the research agent: discover, watchlist, moves, inbox) or `scan` (anything else a run did, and a closed role returned to new because its ad is back) |
+| `run` | On a line Gus made during a run (`triage`, `research` or `scan`): that run's id in `runs.jsonl`. Never on your lines or Claude's, whenever they were made |
 | `reason` | Why, in a sentence. Always there from Claude on a role, a company, an event or a person it updated, whose tools need one; `scored N/10` from triage; `its ad is back on the board` from the scan on a role; what the run was doing from `research` and `scan` on anything else |
 
 A role's lines are written by `server.update_job`, triage's skip and the scan's return of a closed role, while holding the jobs lock. What the ad says
@@ -203,6 +204,34 @@ the rest) aren't logged either.
 
 Activity shows the last 7 days (`/api/changes`), a run's work of one kind as one line that opens, and Claude reads the
 log with `list_changes`.
+
+## Run (`data/runs.jsonl`)
+
+The record of each piece of work Gus does: one JSON object per line, appended when the run ends, never edited. A run is
+one job from the queue or one research run. `radar.runs.record` wraps both.
+
+| Field | Meaning |
+|---|---|
+| `id` | `run_<YYYYMMDDTHHMMSS>_<4 hex>`, sortable. It is on every change line the run made (`run`) |
+| `kind` | A job from the queue (`run` the Full run, `scan` Check roles, `sources`, `catchup`, `score`, `links`) or a research run (`discover`, `watchlist`, `moves`, `inbox`) |
+| `name` | What it was doing, as the cockpit says it: "Check roles", "Finding new companies" |
+| `at`, `ended` | When it started and finished, ISO time, UTC |
+| `ok` | Whether it finished without failing |
+| `summary` | What it said at the end, up to 300 characters |
+| `parent` | On a research run the Full run started: the Full run's id |
+| `steps` | How many steps it took |
+| `changes` | How many lines in `changes.jsonl` carry its id or a child's |
+| `report` | On a research run: the name of its report in `data/runs/` |
+
+A run's steps are in `data/runs/<id>.steps.jsonl`, one per line as they happen: `at`, `what` in plain words ("Searched
+the web", "Read a page", "Ran a Gus command"; for the Full run, the name of each stage), `detail` (what it searched for,
+the page, the command; up to 140 characters) and, on a Full run's stages, `status`. A research run's steps are read off
+Claude Code as it works (`ai.run(on_step=...)`). Steps are kept for 30 days (`runs.KEEP_DAYS`); the record and the
+report stay. Activity shows a run under the opened line of what it changed (`/api/run-steps?id=`), and the Research row
+under Is everything working? says how many steps and changes the last research run made.
+
+While a run is going its id is in the `GUS_RUN` environment variable, so the commands it starts put it on their change
+lines.
 
 ## Everything else
 
