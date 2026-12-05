@@ -22,7 +22,7 @@ import time
 import traceback
 from datetime import date, datetime
 
-from radar import boardhealth, changes, doing, scan, web
+from radar import boardhealth, changes, doing, runs, scan, web
 from radar.matching import load_config
 from radar.paths import DATA, JOBS, MOVES, ROOT
 from radar.store import read
@@ -236,7 +236,7 @@ def full_run():
         if reason:
             step.update(status="skipped", detail=reason)
             continue
-        step["status"] = "running"
+        step["status"], step["at"] = "running", runs.now()
         doing.say(step["name"])  # the step's own parts say more as they go
         try:
             good, detail = fn()
@@ -288,8 +288,14 @@ def worker():
         progress.update(job=job, steps=[], started=datetime.now().isoformat(timespec="seconds"))
         doing.say("Starting")
         try:
-            with changes.watching("scan", NAMES.get(job)):  # what the run did to your companies, news and people, beyond what its agents logged
-                ok, summary = _run_job(job)
+            with runs.record(job, NAMES.get(job)) as run:  # its id, on every change it logs; a research run it starts is its child
+                try:
+                    with changes.watching("scan", NAMES.get(job), run.id):  # what the run did to your companies, news and people, beyond what its agents logged
+                        ok, summary = _run_job(job)
+                finally:
+                    for s in progress.get("steps", []):
+                        run.step(s["name"], s.get("detail"), s.get("status"), s.get("at"))
+                run.done(ok, summary)
         except Exception as e:
             ok, summary = False, f"{e}"
             traceback.print_exc()

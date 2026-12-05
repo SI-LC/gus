@@ -150,9 +150,10 @@ def _claude_env(provider):
 
 
 def run(prompt: str, task: str = "scoring", tools: list[str] | None = None, timeout: int = 900,
-        deny: list[str] | None = None, budget: bool = True, settings: dict | None = None) -> str:
+        deny: list[str] | None = None, budget: bool = True, settings: dict | None = None, on_step=None) -> str:
     """task picks the model (scoring | people | agent | quick; anything else, such as links, uses the default). tools are Claude Code tool rules.
-    settings are Claude Code settings for this run alone, such as a hook that checks each tool call."""
+    settings are Claude Code settings for this run alone, such as a hook that checks each tool call.
+    on_step(tool, input) is called for each tool the run uses, as it uses it (Claude providers only)."""
     cfg = load_config()
     if budget:
         check_budget(cfg)
@@ -162,7 +163,8 @@ def run(prompt: str, task: str = "scoring", tools: list[str] | None = None, time
             raise NeedsTools(f"{task} needs web search and tools, which only the Claude providers have")
         return _openai(prompt, cfg, task)
     model = cfg.get(f"model_{task}", "sonnet")
-    args = ["claude", "-p", "--model", model, "--output-format", "json"]
+    args = ["claude", "-p", "--model", model, "--output-format", "json"] if not on_step else \
+        ["claude", "-p", "--model", model, "--output-format", "stream-json", "--verbose"]  # one line for each thing it does, the result last
     if tools:
         args += ["--allowedTools", ",".join(tools)]
     if deny:
@@ -171,9 +173,10 @@ def run(prompt: str, task: str = "scoring", tools: list[str] | None = None, time
         args += ["--settings", json.dumps(settings)]
     if task == "quick":
         args += QUICK
-    out = subprocess.run(args, input=prompt, capture_output=True, text=True, timeout=timeout,
-                         cwd=tempfile.gettempdir() if task == "quick" else ROOT,
-                         env={**_claude_env(provider), "MAX_THINKING_TOKENS": "0"} if task == "quick" else _claude_env(provider))
+    where = dict(cwd=tempfile.gettempdir() if task == "quick" else ROOT,
+                 env={**_claude_env(provider), "MAX_THINKING_TOKENS": "0"} if task == "quick" else _claude_env(provider))
+    out = _stepwise(args, prompt, timeout, on_step, **where) if on_step else \
+        subprocess.run(args, input=prompt, capture_output=True, text=True, timeout=timeout, **where)
     try:
         d = json.loads(out.stdout)
     except ValueError:
@@ -197,6 +200,53 @@ def run(prompt: str, task: str = "scoring", tools: list[str] | None = None, time
         login_works()
     limit_lifted()
     return d.get("result") or out.stdout
+
+
+def _stepwise(args, prompt, timeout, on_step, **where):
+    """Run Claude Code reading what it does line by line, and hand each tool call to on_step as it happens. Answers as
+    subprocess.run would, with the run's last line (its result, in the shape `--output-format json` gives) as stdout."""
+    late = threading.Event()
+    with tempfile.TemporaryFile("w+") as err:
+        p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True, **where)
+
+        def stop():
+            late.set()
+            p.kill()
+        timer = threading.Timer(timeout, stop)
+        timer.start()
+        result, loose = "", []
+        try:
+            try:
+                p.stdin.write(prompt)
+                p.stdin.close()
+            except OSError:
+                pass  # it stopped before reading the prompt: its exit code and stderr say why
+            for line in p.stdout:
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    loose.append(line)
+                    continue
+                if not isinstance(d, dict):
+                    continue
+                if d.get("type") == "result":
+                    result = line
+                elif d.get("type") == "assistant":
+                    for b in (d.get("message") or {}).get("content") or []:
+                        if isinstance(b, dict) and b.get("type") == "tool_use":
+                            try:
+                                on_step(b.get("name") or "", b.get("input") or {})
+                            except Exception:
+                                pass  # keeping the record never stops the run
+            code = p.wait()
+        finally:
+            timer.cancel()
+            if p.poll() is None:
+                p.kill()
+        if late.is_set():
+            raise subprocess.TimeoutExpired(args, timeout)
+        err.seek(0)
+        return subprocess.CompletedProcess(args, code, result or "".join(loose), err.read())
 
 
 def tokens(reply: dict) -> dict:

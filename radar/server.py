@@ -29,7 +29,7 @@ from radar.jobs import NOT_CONFIRMED, location_unconfirmed, role_key, same_compa
 from radar.matching import role_type, where
 from radar.paths import COMPANIES, DATA, JOBS, PROFILE, ROOT, SIGNALS, WATCHLIST
 from radar.schema import JOB_STAGES, OUTCOMES, PERSON_STAGES, SKIP_ABOUT, SKIP_REASON_WAS, SKIP_REASONS
-from radar import changes, firstrun, links, service, settings, sources, usage
+from radar import changes, firstrun, links, runs, service, settings, sources, usage
 from radar.settings import secret
 from radar.store import locked, read
 
@@ -151,6 +151,8 @@ def state():
             "x": read(DATA / "x_state.json", {}),
             "sources": sources.status(),
             "last_agent_run": last_agent_run(),
+            "last_research": runs.last_research(),
+            "taken_back": changes.taken_back(changes.all_changes(JOBS)),
             "boards": len(watched),
             "claude": mcp_status(),
         },
@@ -657,7 +659,83 @@ def recent_changes(days=7, most=2000):
     """The last week of the change log, newest first, each change with its role's company and title."""
     since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
     found = changes.find(since, jobs=JOBS)
-    return {"changes": changes.named(found[:most], read(JOBS, {})), "total": len(found)}
+    undo = changes.Undo(changes.all_changes(JOBS))
+    shown = [c | ({"can_undo": True} if undo.can(c) else {}) | ({"undone_at": undo.undone[c["id"]]} if c.get("id") in undo.undone else {})
+             for c in changes.named(found[:most], read(JOBS, {}))]
+    wanted = {c.get("run") for c in shown} - {None}
+    return {"changes": shown, "total": len(found), "runs": {r["id"]: r for r in runs.all_runs() if r["id"] in wanted},
+            "seen": read(SEEN, {}).get("at")}
+
+
+SEEN = DATA / "activity_seen.json"  # when you last opened What changed, so it can say what's new since
+
+
+def looked():
+    SEEN.write_text(json.dumps({"at": now()}))
+    return {"ok": True}
+
+
+def undo(body):
+    """Take back changes Gus or Claude made, one line each: put the field back as it was, as your own change. Undoing an
+    addition takes the thing away for good: a company is removed and never added again, news is dismissed, a person is closed."""
+    ids = [i for i in (body.get("ids") if isinstance(body.get("ids"), list) else [body.get("id")]) if isinstance(i, str)][:200]
+    log = changes.all_changes(JOBS)
+    state, by_id = changes.Undo(log), {c.get("id"): c for c in log}
+    done, said = 0, None
+    for cid in ids:
+        c = by_id.get(cid)
+        if not c or not state.can(c):
+            said = said or "That can't be undone any more: something has changed it since. Reload the page."
+            continue
+        reason = f"Undid what {'Claude' if c['actor'] == 'claude' else 'Gus'} did"
+        with changes.undoing(cid, reason):
+            with changes.watching("you"):
+                problem = put_back(c, reason)
+            if problem:
+                said = said or problem
+                continue
+            if not any(o.get("undoes") == cid for o in changes.find(c.get("at"), jobs=JOBS)):  # it was already as before: still mark it taken back
+                what = {"role": c["role"]} if c.get("role") else {"object": c["object"], "key": c["key"]}
+                changes.append([{"id": f"chg_{now().replace('-', '').replace(':', '')[:15]}_{os.urandom(2).hex()}", "at": now(), **what,
+                                 "field": c["field"], "old": c.get("new"), "new": c.get("old"), "actor": "you"}], JOBS)
+        done += 1
+    return {"ok": True, "undone": done} | ({"error": said} if said and not done else {"note": said} if said else {})
+
+
+def put_back(c, reason):
+    """Set what this line changed back to how it was. Returns what's wrong, or None."""
+    obj, key, field, old = c.get("object") or "role", c.get("role") or c.get("key"), c.get("field"), c.get("old")
+    if obj == "role":
+        body = {"id": key, field: old if old is not None else ("new" if field == "stage" else "")}
+        return update_job(body, "you", reason).get("error")
+    if obj == "company":
+        if key not in read(COMPANIES, {}):
+            return "Gus can't find that company any more. Reload the page."
+        if field == "added":
+            veto(key)
+        elif field in ("tier", "favourite") and (old in ("A", "B", "C") or field == "favourite"):
+            return update_account({"name": key, field: old if field == "tier" else bool(old)}).get("error")
+        else:  # a status, or a tier Gus had worked out and not set
+            with locked(COMPANIES) as companies:
+                if field == "tier":
+                    companies[key].pop("tier", None)
+                    companies[key].pop("tier_locked", None)
+                elif old:
+                    companies[key]["status"] = old
+        return None
+    if obj == "event":
+        change = {"dismissed": True} if field == "added" else {"dismissed": bool(old)} if field == "dismissed" else {field: old or ""}
+        return update_event({"id": key} | change).get("error")
+    change = {"stage": "closed"} if field == "added" else {"stage": old or "mapped"} if field == "stage" else {"note": old or ""}
+    return update_person({"id": key} | change).get("error")
+
+
+def run_steps(run_id):
+    """A run's steps, while they're kept, and its report."""
+    rec = next((r for r in runs.all_runs() if r["id"] == run_id), None)
+    if not rec:
+        return {"error": "No such run"}
+    return {"run": rec, "steps": runs.steps(run_id), "report": runs.report(rec), "kept_days": runs.KEEP_DAYS}
 
 
 def point_at(j, url):
@@ -803,6 +881,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, get_job(parse_qs(urlparse(self.path).query).get("id", [""])[0]))
         if path == "/api/settings":
             return self.send(200, settings_payload())
+        if path == "/api/run-steps":
+            return self.send(200, run_steps(parse_qs(urlparse(self.path).query).get("id", [""])[0]))
         if path == "/api/changes":  # Activity's What changed: the last week, asked for when Activity opens, not in /api/state
             return self.send(200, recent_changes())
         if path == "/api/profile":
@@ -866,6 +946,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, find_ad(body.get("id")))
         if path == "/api/job/add":
             return self.send(200, add_job(body))
+        if path == "/api/undo":
+            return self.send(200, undo(body))
+        if path == "/api/changes/seen":
+            return self.send(200, looked())
         if path == "/api/watch":
             job = read(JOBS, {}).get(body.get("id"))
             return self.send(200, {"ok": bool(job) and links.watch(job)})

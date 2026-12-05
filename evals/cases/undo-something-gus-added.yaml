@@ -1,0 +1,25 @@
+id: undo-something-gus-added
+requirement: I can take back what Gus added in a run, one item or the whole line. Taking back an added company removes it for good, and Gus says so before it does.
+given: demo
+check:
+  - open Activity
+  - pick "Gus"
+  - see "Undo all 3"
+  - click "Undo"
+  - message says "Gus won't add it again"
+  - see "You undid this"
+  - click "Gus recorded 3 pieces of news"
+  - click "Undo"
+  - message says "Undone"
+  - see "Undo the other 2"
+  - click "Undo the other 2"
+  - message says "Undone"
+  - not see "Undo the other"
+  - see "You undid these"
+  - see "Undo all 2"
+  - reload
+  - open Activity
+  - pick "Gus"
+  - see "You undid these"
+  - see "You undid this"
+judge: Can I take back part of a run's work without losing the rest, and am I told what taking back an addition means?

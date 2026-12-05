@@ -141,6 +141,30 @@ def check_changes(path: Path) -> list[str]:
     return errs
 
 
+RUN_KINDS = ["run", "scan", "sources", "catchup", "score", "links", "discover", "watchlist", "moves", "inbox"]
+
+
+def check_runs(path: Path) -> list[str]:
+    """The record of runs, line by line: each a whole object with an id, a kind, when it started and ended, and its counts."""
+    errs = []
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        try:
+            r = json.loads(line)
+        except ValueError:
+            errs.append(f"line {n}: not valid JSON")
+            continue
+        if not isinstance(r, dict):
+            errs.append(f"line {n}: not an object")
+            continue
+        errs += [f"line {n}: missing {f}" for f in ("id", "kind", "at", "ended") if not r.get(f)]
+        if r.get("kind") and r["kind"] not in RUN_KINDS:
+            errs.append(f"line {n}: kind={r['kind']!r} isn't one of {RUN_KINDS}")
+        errs += [f"line {n}: {f} should be a whole number" for f in ("steps", "changes") if not isinstance(r.get(f), int) or isinstance(r.get(f), bool)]
+        if not isinstance(r.get("ok"), bool):
+            errs.append(f"line {n}: ok should be true or false")
+    return errs
+
+
 def check(data: Path = DATA) -> dict[str, list[str]]:
     """{object: [problems]} for every data file that exists. Empty means all good."""
     loaded = {}
@@ -167,6 +191,8 @@ def check(data: Path = DATA) -> dict[str, list[str]]:
                 out[name] = errs
     if (data / "changes.jsonl").exists() and (errs := check_changes(data / "changes.jsonl")):
         out["changes"] = errs
+    if (data / "runs.jsonl").exists() and (errs := check_runs(data / "runs.jsonl")):
+        out["runs"] = errs
     return out
 
 

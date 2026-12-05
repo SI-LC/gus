@@ -216,7 +216,15 @@
   /* A timeline line in a dated list: when, who did what to which role and why, then the move itself */
   .tl { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; width: 100%; min-height: 0; padding: 10px 0;
         text-align: left; background: none; border: 0; border-radius: 0; box-shadow: none; font: inherit; }
-  button.tl { cursor: pointer; } button.tl:hover { background: none; } button.tl:hover .tl-what b { text-decoration: underline; text-underline-offset: 3px; }
+  button.tl-what, button.tl-open { border: 0; background: none; box-shadow: none; padding: 0; min-height: 0; text-align: left; cursor: pointer; }  /* a line that opens: its words and its Open are the buttons, so Undo can sit beside them */
+  button.tl-what { font-family: var(--font-sans); } button.tl-what:hover, button.tl-open:hover { background: none; } button.tl-what:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  button.tl-open { font: inherit; color: var(--color-muted); } button.tl-open:hover { color: var(--color-ink); }
+  .tl-move button.link { margin-left: 12px; font-family: var(--font-sans); color: var(--color-ink); }
+  .mv.undone > .tl .tl-what, .mv.undone > .tl .tl-what *, .item.undone > span:first-child, .item.undone > span:first-child * { color: var(--color-muted); text-decoration: line-through; }
+  .item { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .since { margin: 14px 0 0; font-size: 14px; color: var(--color-ink); }
+  .seen-line { display: flex; align-items: center; gap: 10px; margin: 16px 0 2px; font: 12px var(--font-mono); color: var(--color-muted); }  /* where you'd got to last time */
+  .seen-line::before, .seen-line::after { content: ""; flex: 1; border-top: 1px solid var(--color-rule); }
   .tl time, .tl-move { font: 12px var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .tl time { color: var(--color-muted); } .tl-move { color: var(--color-ink); } .tl-move span { color: var(--color-muted); }
   .tl-what { font-size: 14px; color: var(--color-ink); overflow-wrap: anywhere; } .tl-what span { color: var(--color-muted); } .tl-what b { font-weight: 600; }
@@ -229,6 +237,9 @@
   .acct-head select { min-height: 30px; padding: 4px 8px; }
   .follow { border-top: 1px solid var(--color-line); margin-top: 12px; padding-top: 10px; }
   .follow .actions { margin-top: 8px; }
+  .run-of { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }  /* the run a line came from, and its steps when opened */
+  .run-steps { flex: 1 0 100%; margin-top: 6px; } .run-steps .tl { padding: 5px 0; } .run-more { margin-top: 8px; }
+  .run-report { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--color-line); border-radius: var(--radius-btn); background: var(--color-sunk); font: 13px/1.55 var(--font-sans); color: var(--color-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
   .why-contact { margin-top: 4px; }
 
   /* Pipeline board */

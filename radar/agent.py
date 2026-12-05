@@ -155,33 +155,37 @@ def run(playbook: str) -> str:
     cfg = load_config()
     ai.check_budget(cfg)  # before anything is fetched: a run that can't start shouldn't spend on X
     started = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
-    from radar import changes
-    with changes.watching("research", WHY[playbook]):  # the agent edits the data files itself, so what it changed is read off them
-        report = _run(playbook, cfg)
-    (DATA / "runs").mkdir(parents=True, exist_ok=True)
-    (DATA / "runs" / f"{playbook}-{started}-report.md").write_text(report)
+    from radar import changes, runs
+    with runs.record(playbook, WHY[playbook]) as run:  # its id, the steps it takes and what came of it
+        with changes.watching("research", WHY[playbook], run.id):  # the agent edits the data files itself, so what it changed is read off them
+            report = _run(playbook, cfg, run)
+        (DATA / "runs").mkdir(parents=True, exist_ok=True)
+        run.report = f"{playbook}-{started}-report.md"
+        (DATA / "runs" / run.report).write_text(report)
+        run.done(True, report.strip()[-300:])
     return report
 
 
 WHY = {"discover": "Finding new companies", "watchlist": "Catching up on your companies", "moves": "Picking who to contact", "inbox": "Reading your emails"}
 
 
-def _run(playbook: str, cfg: dict) -> str:
+def _run(playbook: str, cfg: dict, run) -> str:
     if playbook == "inbox":
-        return ai.run(INBOX_PROMPT, task="agent", tools=OFFLINE, deny=DENY + ["WebSearch", "WebFetch"], timeout=1200)
+        return ai.run(INBOX_PROMPT, task="agent", tools=OFFLINE, deny=DENY + ["WebSearch", "WebFetch"], timeout=1200, on_step=run.tool)
     else:
         refresh()
         waiting = brief(playbook)
         if waiting is not None:
             DATA.mkdir(parents=True, exist_ok=True)
             (DATA / f"brief-{playbook}.json").write_text(json.dumps(waiting, indent=1, ensure_ascii=False))
+            run.step("Wrote the brief", "what's waiting, worked out before the run starts")
         prompt = PROMPT.format(playbook=playbook, searches=cfg.get("agent_max_searches", 60),
                                brief=BRIEF.format(playbook=playbook) if waiting is not None else "")
         # handed over whole, so the run doesn't spend its first steps reading them, a page at a time when the brief is long
         prompt += GIVEN.format(playbook=playbook, profile=_text(ROOT / "profile" / "profile.md"), steps=_text(ROOT / "prompts" / f"{playbook}.md"))
         if waiting is not None:
             prompt += GIVEN_BRIEF.format(brief=json.dumps(waiting, indent=1, ensure_ascii=False))
-        return ai.run(prompt, task="agent", tools=TOOLS, deny=DENY + NO_EMAIL, timeout=3600, settings=GUARD)
+        return ai.run(prompt, task="agent", tools=TOOLS, deny=DENY + NO_EMAIL, timeout=3600, settings=GUARD, on_step=run.tool)
 
 
 if __name__ == "__main__":

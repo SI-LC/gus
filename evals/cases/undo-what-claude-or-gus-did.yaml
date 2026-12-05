@@ -1,0 +1,32 @@
+id: undo-what-claude-or-gus-did
+requirement: On What changed I can take back one thing Claude or Gus did, in one tap. The line stays, crossed out, saying I undid it, and the thing is back as it was. My own changes have no Undo. Activity counts how much of their work I take back.
+given: scanned
+check:
+  - Claude moves "Senior Product Manager" to applied, saying "you applied on Friday"
+  - open Companies
+  - click "Harborlight"
+  - click "+ Add news"
+  - type "https://example.com/harborlight-series-b" into "Link for Harborlight"
+  - type "Raised a Series B" into "Summary for Harborlight"
+  - click "Save"
+  - see "Raised a Series B"
+  - open Activity
+  - pick "You"
+  - see "You recorded news at"
+  - not see "Undo"
+  - pick "Claude"
+  - see "Claude moved"
+  - click "Undo"
+  - message says "Undone"
+  - see "You undid this"
+  - not see "Undo"
+  - reload
+  - open Activity
+  - pick "Claude"
+  - see "You undid this"
+  - click "Is everything working?"
+  - see "Taken back"
+  - see "1 of Claude's last 1 change"
+  - open Role Inbox
+  - see "Senior Product Manager"
+judge: Is it obvious which lines I can take back, that it worked, and that nothing else was touched?
