@@ -351,6 +351,7 @@
   .tabs a { padding: 10px 14px; font: 500 13px var(--font-sans); color: var(--color-muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
   .tabs a:hover { color: var(--color-ink); }
   .tabs a.on { color: var(--color-ink); border-bottom-color: var(--color-accent); }
+  .tabs a .pill { margin: 0; font: inherit; color: inherit; }  /* a tab that says how its section is doing, by its dot */
   .tabs.chips-row { display: inline-flex; max-width: 100%; vertical-align: top; gap: 2px; padding: 2px; margin: 0 8px 8px 0; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-sunk); }
   .tabs.chips-row a { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; margin: 0; border: 0; border-radius: var(--radius-btn); }
   .tabs.chips-row a .sub { font: 11px var(--font-mono); }

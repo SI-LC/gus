@@ -854,42 +854,56 @@ const V = {
       <div class="tabs" role="tablist">${tabs}</div>${body}`;
   },
   health() {
-    const h = S.health, u = S.usage, errs = Object.entries(h.board_errors || {}), feedErrs = Object.entries(h.feed_errors || {});
-    const unread = h.board_unread || {}, late = errs.filter(([n]) => unread[n] >= h.board_unread_days).length;
-    const t = h.board_trend || { new: [] }, nb = h.no_board || {}, grew = nb.all - t.no_board_then;  // today against a week ago
-    const { read, saved, month } = gusDid(), worth = u.ai.month.cost_usd + u.x.month.cost_usd;
-    const big = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-    const row = (kind, name, text) => `<div class="src"><span class="pill ${kind}">${name}</span><span class="sub">${text}</span></div>`;  // kind: done is working, warm wants a look, due is broken, none is off
-    const ai = signedOut() ? row("due", "AI", `Sign-in expired ${ago(S.ai.signed_out_since)}`)
-      : planLimit() ? row("due", "AI", `Claude's limit was reached ${ago(S.ai.plan_limit.since)}. Claude says: ${esc(S.ai.plan_limit.says)}. Gus tries again on each run.`) : S.ai.paused ? row("warm", "AI", "Paused: today's limit is reached") : row("done", "AI", "Ready");
+    const tab = (ACTIVITY_TABS.find(t => t[0] === location.hash.split("/")[1]) || ACTIVITY_TABS[0])[0], rows = healthRows();
+    const worst = ["due", "warm"].find(k => rows.some(r => r[0] === k)) || "done";  // the tab says whether anything wants a look, so you needn't open it to find out
+    const tabs = ACTIVITY_TABS.map(([k, l]) => `<a href="#health${k === "changed" ? "" : "/" + k}" class="${k === tab ? "on" : ""}">${k === "working" ? `<span class="pill ${worst}">${l}</span>` : l}</a>`).join("");
     return `<h1>Activity</h1>
-      <div class="big">${big(read.toLocaleString(), `role${read === 1 ? "" : "s"} read and scored in ${month}`)}${big("~" + saved, `of reading saved, at about ${READ_MIN} minutes a role`)}
+      <div class="tabs" role="tablist">${tabs}</div>${tab === "working" ? working(rows) : tab === "month" ? thisMonth() : whatChanged()}`;
+  },
+};
+const ACTIVITY_TABS = [["changed", "What changed"], ["working", "Is everything working?"], ["month", "This month"]];
+function healthRows() {  // each thing Gus depends on: [kind, name, what it says]. kind: done is working, warm wants a look, due is broken, none is off
+  const h = S.health, errs = Object.entries(h.board_errors || {}), feedErrs = Object.entries(h.feed_errors || {});
+  const unread = h.board_unread || {}, late = errs.filter(([n]) => unread[n] >= h.board_unread_days).length;
+  const t = h.board_trend || { new: [] }, nb = h.no_board || {}, grew = nb.all - t.no_board_then;  // today against a week ago
+  return [
+    signedOut() ? ["due", "AI", `Sign-in expired ${ago(S.ai.signed_out_since)}`]
+      : planLimit() ? ["due", "AI", `Claude's limit was reached ${ago(S.ai.plan_limit.since)}. Claude says: ${esc(S.ai.plan_limit.says)}. Gus tries again on each run.`] : S.ai.paused ? ["warm", "AI", "Paused: today's limit is reached"] : ["done", "AI", "Ready"],
+    [!errs.length ? "done" : (t.days ? t.new.length : late) || errs.length > h.boards / 4 ? "due" : "warm", `Job boards · ${h.boards}`, `${errs.length ? `${errs.length} of ${h.boards} didn't work on the last check` : "All worked"}${late ? ` · ${late} not read for ${h.board_unread_days} days or more` : ""}${late && t.days ? ` · ${t.new.length ? `${t.new.length} new in the last ${sinceWhen(t.days)}: ${t.new.slice(0, 5).map(esc).join(", ")}${t.new.length > 5 ? ` and ${t.new.length - 5} more` : ""}` : `none new in the last ${sinceWhen(t.days)}`}` : ""} · checked ${ago(h.last_scan)}`],
+    nb.all ? [grew > 0 ? "warm" : "", `Companies without a job board · ${nb.all}`, `Gus can't see their roles${nb.watched ? `. ${nb.watched} ${nb.watched === 1 ? "is one" : "are ones"} you watch` : ""}${t.days && t.no_board_then != null ? ` · ${grew > 0 ? `${grew} more than` : grew < 0 ? `${-grew} fewer than` : "the same as"} ${t.days === 7 ? "a week" : nDays(t.days)} ago` : ""}`] : null,
+    [feedErrs.length ? "warm" : "done", "News feeds", feedErrs.length ? `${feedErrs.length} didn't work on the last check` : "All worked on the last check"],
+    [h.last_agent_run ? "done" : "", "Research", h.last_agent_run ? `Last ran ${ago(h.last_agent_run)}` : "Not run yet. Full run starts it"],
+    [h.signals_waiting > 50 ? "warm" : h.signals_waiting ? "done" : "", "News to read", h.signals_waiting ? `${h.signals_waiting} item${h.signals_waiting === 1 ? "" : "s"}. The next Full run reads them` : "Nothing waiting"],
+    [h.x && h.x.day ? "done" : "", "X", h.x && h.x.day ? `${h.x.used || 0} posts read today` : `Off. <a href="#settings/sources">Turn it on in Settings</a>`],
+    [h.claude.token && h.claude.token.old ? "warm" : h.claude.last_used ? "done" : "", "Claude connection", `${h.claude.last_used ? "Last connected " + ago(h.claude.last_used) : "Not connected yet"}${h.claude.refused ? ` · ${h.claude.refused} refused` : ""}${h.claude.token && h.claude.token.old ? " · token is old" : ""}`],
+  ].filter(Boolean);
+}
+function working(rows) {
+  const h = S.health, errs = Object.entries(h.board_errors || {}), feedErrs = Object.entries(h.feed_errors || {});
+  const row = ([kind, name, text]) => `<div class="src"><span class="pill ${kind}">${name}</span><span class="sub">${text}</span></div>`;
+  return `${row(rows[0])}
+      ${signedOut() ? `<p class="bad">Your Claude sign-in expired ${ago(S.ai.signed_out_since)}. Nothing that needs AI has worked since, and roles found since then have no score.</p>
+      <div class="row"><button class="primary" onclick="signIn('health-login')">Sign in with Claude</button></div><div id="health-login"></div>` : ""}
+      ${rows.slice(1).map(row).join("")}
+      ${unreadChart()}
+      ${failures(errs, "Job boards", h.board_unread || {})}${failures(feedErrs, "News feeds")}
+      <div class="section">Job source limits</div>${sourceLimits(h.sources)}`;
+}
+function thisMonth() {
+  const u = S.usage, { read, saved, month } = gusDid(), worth = u.ai.month.cost_usd + u.x.month.cost_usd;
+  const big = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  return `<div class="big mt-3">${big(read.toLocaleString(), `role${read === 1 ? "" : "s"} read and scored in ${month}`)}${big("~" + saved, `of reading saved, at about ${READ_MIN} minutes a role`)}
         ${big(usd(worth), S.ai.on_plan ? `API value in ${month}, covered by your Claude plan` : `spent on AI in ${month}`)}</div>
       <div class="section">Roles read each day</div>
       ${readChart()}
-      <div class="section">Is everything working?</div>
-      ${ai}
-      ${signedOut() ? `<p class="bad">Your Claude sign-in expired ${ago(S.ai.signed_out_since)}. Nothing that needs AI has worked since, and roles found since then have no score.</p>
-      <div class="row"><button class="primary" onclick="signIn('health-login')">Sign in with Claude</button></div><div id="health-login"></div>` : ""}
-      ${row(!errs.length ? "done" : (t.days ? t.new.length : late) || errs.length > h.boards / 4 ? "due" : "warm", `Job boards · ${h.boards}`, `${errs.length ? `${errs.length} of ${h.boards} didn't work on the last check` : "All worked"}${late ? ` · ${late} not read for ${h.board_unread_days} days or more` : ""}${late && t.days ? ` · ${t.new.length ? `${t.new.length} new in the last ${sinceWhen(t.days)}: ${t.new.slice(0, 5).map(esc).join(", ")}${t.new.length > 5 ? ` and ${t.new.length - 5} more` : ""}` : `none new in the last ${sinceWhen(t.days)}`}` : ""} · checked ${ago(h.last_scan)}`)}
-      ${nb.all ? row(grew > 0 ? "warm" : "", `Companies without a job board · ${nb.all}`, `Gus can't see their roles${nb.watched ? `. ${nb.watched} ${nb.watched === 1 ? "is one" : "are ones"} you watch` : ""}${t.days && t.no_board_then != null ? ` · ${grew > 0 ? `${grew} more than` : grew < 0 ? `${-grew} fewer than` : "the same as"} ${t.days === 7 ? "a week" : nDays(t.days)} ago` : ""}`) : ""}
-      ${row(feedErrs.length ? "warm" : "done", "News feeds", feedErrs.length ? `${feedErrs.length} didn't work on the last check` : "All worked on the last check")}
-      ${row(h.last_agent_run ? "done" : "", "Research", h.last_agent_run ? `Last ran ${ago(h.last_agent_run)}` : "Not run yet. Full run starts it")}
-      ${row(h.signals_waiting > 50 ? "warm" : h.signals_waiting ? "done" : "", "News to read", h.signals_waiting ? `${h.signals_waiting} item${h.signals_waiting === 1 ? "" : "s"}. The next Full run reads them` : "Nothing waiting")}
-      ${row(h.x && h.x.day ? "done" : "", "X", h.x && h.x.day ? `${h.x.used || 0} posts read today` : `Off. <a href="#settings/sources">Turn it on in Settings</a>`)}
-      ${row(h.claude.token && h.claude.token.old ? "warm" : h.claude.last_used ? "done" : "", "Claude connection", `${h.claude.last_used ? "Last connected " + ago(h.claude.last_used) : "Not connected yet"}${h.claude.refused ? ` · ${h.claude.refused} refused` : ""}${h.claude.token && h.claude.token.old ? " · token is old" : ""}`)}
-      ${unreadChart()}
-      ${failures(errs, "Job boards", unread)}${failures(feedErrs, "News feeds")}
-      <div class="section">What changed</div>${whatChanged()}
-      <div class="section">Job source limits</div>${sourceLimits(h.sources)}
       ${costs()}`;
-  },
-};
+}
 
 // What changed: the last week of the change log, fetched when Activity opens (it isn't in /api/state)
 let CHG = null, chgAt = 0;
 const chgOpen = new Set();
-const WHO = { you: "You", claude: "Claude", triage: "Triage", research: "Gus", scan: "Gus" };
+const WHO = { you: "You", claude: "Claude", triage: "Gus", research: "Gus", scan: "Gus" };
+let chgWho = "all";  // whose changes the list shows
 const CO_STATUS = { candidate: "Found", watched: "Watched", maybe: "Maybe", rejected: "Not a fit" };
 const STAGE_NAME = { new: "New", skipped: "Skipped", ...LABEL };
 async function loadChanges() {
@@ -962,9 +976,13 @@ function whatChanged() {
   const all = CHG.changes;  // a reason for skipping given with the skip shows on the skip; one cleared with a move isn't news
   const shown = all.filter(c => c.field !== "skip_reason" || (c.new && !all.some(o => o.role === c.role && o.at === c.at && o.field === "stage")));
   if (!shown.length) return `<div class="empty">Nothing changed this week.</div>`;
+  const by = w => shown.filter(c => w === "all" || WHO[c.actor] === w), mine = by(chgWho);
+  const who = `<div class="pipe-bar mt-3"><div class="tabs chips-row" role="group" aria-label="Changed by">${["all", "You", "Gus", "Claude"].map(w =>
+    `<a href="#health" class="${w === chgWho ? "on" : ""}" onclick="event.preventDefault();chgWho='${w}';render(true)">${w === "all" ? "All" : w} <span class="sub">${by(w).length}</span></a>`).join("")}</div><span class="sub mt-2">The last 7 days</span></div>`;
+  if (!mine.length) return who + `<div class="empty">${chgWho === "You" ? "You" : chgWho} changed nothing this week.</div>`;
   const days = new Map();
-  for (const c of shown) { const d = chgDay(c.at); if (!days.has(d)) days.set(d, []); days.get(d).push(c); }
-  return [...days].map(([d, cs]) => {
+  for (const c of mine) { const d = chgDay(c.at); if (!days.has(d)) days.set(d, []); days.get(d).push(c); }
+  return who + [...days].map(([d, cs]) => {
     const skips = cs.filter(c => c.actor === "triage"), k = "triage:" + d, open = chgOpen.has(k);
     let grouped = false;
     const gusKey = c => WHO[c.actor] === "Gus" && GUS_DID[c.object + ":" + c.field] ? `gus:${c.object}:${c.field}:${c.reason || ""}` : "";  // a run's work of one kind is one line that opens
@@ -985,7 +1003,7 @@ function whatChanged() {
       if (grouped) return "";
       grouped = true;
       return `<article class="mv${open ? " open" : ""}"><button class="tl" onclick="toggleChg(${jsq(k)})" aria-expanded="${open}">
-        <time datetime="${esc(skips[0].at)}">${chgTime(skips[0].at)}</time><span class="tl-what"><b>Triage skipped ${skips.length} role${skips.length === 1 ? "" : "s"}</b> <span>scoring under 5</span></span>
+        <time datetime="${esc(skips[0].at)}">${chgTime(skips[0].at)}</time><span class="tl-what"><b>Gus skipped ${skips.length} role${skips.length === 1 ? "" : "s"}</b> <span>scoring under 5</span></span>
         <span class="tl-move"><span>${open ? "Close" : "Open"}</span></span></button>
         ${open ? `<div class="mv-body">${skips.map(c => `<div class="follow tl-what">${chgRole(c)} <span>· ${esc(c.reason || "")}</span></div>`).join("")}</div>` : ""}</article>`;
     }).join("");

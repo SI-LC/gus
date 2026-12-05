@@ -6,5 +6,6 @@ check:
   - click "Limit AI spending each day"
   - not see "Daily AI limit (USD)"
   - open Activity
+  - click "This month"
   - see "No limit"
 judge: Do the other screens agree with what I just set, without my doing anything else?
