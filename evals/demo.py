@@ -282,7 +282,8 @@ def jobs() -> dict:
 
 
 def changes() -> list:
-    """The last week of the change log: what you moved, and the roles Gus skipped for their score."""
+    """The last week of the change log: what you moved, the roles Gus skipped for their score, and what a research run,
+    Claude and you did to your companies, news and people."""
     out = []
     for n, company, *_, score, _why, seen, moved, extra in ROLES:
         steps = [(old, new, d, "you", None) for (old, _), (new, d) in zip([("new", 0)] + moved, moved)]
@@ -293,6 +294,17 @@ def changes() -> list:
                 at = ago(d, 10)
                 out.append({"id": f"chg_{at[:19].replace('-', '').replace(':', '')}_{n:04x}", "at": at, "role": role_id(n, company),
                             "field": "stage", "old": old, "new": new, "actor": actor, **({"reason": reason} if reason else {})})
+    # yesterday's research run, read off the files it edited; then Claude and you
+    line = lambda n, d, hour, actor, reason, **what: {"id": f"chg_{ago(d, hour)[:19].replace('-', '').replace(':', '')}_{0xf000 + n:04x}", "at": ago(d, hour),
+                                                      **what, "actor": actor, **({"reason": reason} if reason else {})}
+    found = [(c, k, summary) for c, k, d, summary in EVENTS if d <= 4]
+    out += [line(n, 1, 6, "research", "Finding new companies", object="event", key=event_id(c, k), field="added", old=None, new=summary)
+            for n, (c, k, summary) in enumerate(found)]
+    out += [line(20, 1, 6, "research", "Finding new companies", object="company", key="Lanternfield", field="added", old=None, new="candidate"),
+            line(21, 1, 6, "research", "Finding new companies", object="person", key=person_id(*PEOPLE[0][:2]), field="added", old=None, new=PEOPLE[0][0]),
+            line(22, 1, 6, "research", "Finding new companies", object="person", key=person_id(*PEOPLE[1][:2]), field="added", old=None, new=PEOPLE[1][0]),
+            line(23, 0.5, 9, "claude", "its Series C makes it a better bet", object="company", key=COMPANIES[3][0], field="tier", old="B", new="A"),
+            line(24, 0.5, 11, "you", None, object="company", key=COMPANIES[1][0], field="favourite", old=None, new=True)]
     return sorted(out, key=lambda c: c["at"])
 
 

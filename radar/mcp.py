@@ -181,13 +181,18 @@ def list_changes(a):
         return {"error": "until should be a day (2026-11-14) or a time (2026-11-14T09:00:00Z)"}
     if a.get("who") and a["who"] not in changes.ACTORS:
         return {"error": f"who should be {', '.join(changes.ACTORS)}, not {a['who']}"}
-    found = changes.find(a.get("since"), a.get("until"), a.get("who"), a.get("role_id"), JOBS)
+    if a.get("about") and a["about"] not in changes.OBJECTS:
+        return {"error": f"about should be {', '.join(changes.OBJECTS)}, not {a['about']}"}
+    found = [c for c in changes.find(a.get("since"), a.get("until"), a.get("who"), a.get("role_id"), JOBS)
+             if not a.get("about") or (c.get("object") or "role") == a["about"]]
     out = page("changes", found, a, 200)
-    out["changes"] = [{"change_id": c.get("id"), "at": c.get("at"), "role_id": c.get("role"), "company": c.get("company"), "title": c.get("title"),
-             "field": c.get("field"), "old": c.get("old"), "new": c.get("new"), "who": c.get("actor"), "reason": c.get("reason")}
-            for c in changes.named(out["changes"], read(JOBS, {}))]
+    ids = {"role": "role_id", "company": "company", "event": "event_id", "person": "person_id"}
+    out["changes"] = [{"change_id": c.get("id"), "at": c.get("at"), "about": c["object"], ids[c["object"]]: c.get("role") or c.get("key"),
+                       "company": c.get("company"), "title": c.get("title"),
+                       "field": c.get("field"), "old": c.get("old"), "new": c.get("new"), "who": c.get("actor"), "reason": c.get("reason")}
+                      for c in changes.named(out["changes"], read(JOBS, {}))]
     if "more" in out:
-        out["more"] += " Or narrow it with since, until, who or role_id."
+        out["more"] += " Or narrow it with since, until, who, about or role_id."
     return out
 
 
@@ -402,6 +407,7 @@ def _s(description, **more):
 LIMIT = {"type": "integer", "description": "The most to return, up to 200."}
 OFFSET = {"type": "integer", "description": "How many to pass over first. With a list longer than limit, ask again with the offset its `more` gives."}
 COMPANY = _s("The company's name.")
+WHY = _s("Why you're making this change, in one short sentence, such as \"it just raised a Series B\". The user sees it in Activity, beside the change.")
 STAGE = {"anyOf": [{"type": "string", "enum": JOB_STAGES}, {"type": "array", "items": {"type": "string", "enum": JOB_STAGES}}],
          "description": "One stage or several. Left out, every stage but skipped and closed."}
 
@@ -433,12 +439,15 @@ TOOLS = {
                      "reason": _s("Why you're making this change, in one short sentence, such as \"the ad has closed\". Required on every "
                                   "call, as well as skip_reason when you send that: the user sees it in Activity, beside the change.")},
                     ["role_id", "reason"], update_role),
-    "list_changes": ("What changed on the user's roles, newest first: each change to a stage, a reason for skipping, a note, a folder, a link, a title or a location, with "
-                     "the value before and after, who made it (you: the user in the cockpit, claude, triage, which skips roles scoring "
-                     "under 5, or scan, which returns a closed role to new when its ad comes back) and why. \"What changed since yesterday?\" is this with no arguments: the last 24 hours. A replaced note's "
-                     "old text is in old.",
+    "list_changes": ("What changed on the user's roles, companies, news and people, newest first. On a role: each change to a stage, a reason "
+                     "for skipping, a note, a folder, a link, a title or a location. On a company: added, removed, its tier, its status or "
+                     "favourite. On news: added, dismissed or corrected. On a person: added, their stage or note. Each has the value before "
+                     "and after, who made it (you: the user in the cockpit, claude, triage, which skips roles scoring under 5, research: "
+                     "Gus's research agent, or scan: the rest of a run, which also returns a closed role to new when its ad comes back) and why. \"What changed since yesterday?\" is this with no "
+                     "arguments: the last 24 hours. A replaced note's old text is in old.",
                      {"since": _s("From this day or time (2026-11-14 or 2026-11-14T09:00:00Z). Left out, the last 24 hours."),
                       "until": _s("Up to this day or time, not including it."), "who": _s("Only changes by this one.", enum=list(changes.ACTORS)),
+                      "about": _s("Only changes to this kind of thing.", enum=list(changes.OBJECTS)),
                       "role_id": _s("Only changes to this role, from list_roles."), "limit": {**LIMIT, "description": "The most to return. Left out, 200."}, "offset": OFFSET},
                      [], list_changes),
     "list_companies": ("The companies the user targets, by tier, with how many fresh events each has.",
@@ -447,30 +456,31 @@ TOOLS = {
     "get_company": ("One company: Gus's research on it, what has happened there, the people mapped there and its open roles.",
                     {"company": COMPANY}, ["company"], get_company),
     "create_company": ("Add a company to watch. Gus looks for its public job board, which is surer with the careers page address.",
-                       {"company": COMPANY, "careers_url": _s("The company's careers page.")}, ["company"], create_company),
+                       {"company": COMPANY, "careers_url": _s("The company's careers page."), "reason": WHY}, ["company"], create_company),
     "update_company": ("Set a company's tier, mark it as one the user loves, or remove it for good with vetoed: true.",
                        {"company": COMPANY, "tier": _s("A, B or C.", enum=["A", "B", "C"]), "favourite": {"type": "boolean"},
-                        "vetoed": {"type": "boolean", "enum": [True], "description": "Removes the company and stops Gus adding it again. It can't be undone here."}},
-                       ["company"], update_company),
+                        "vetoed": {"type": "boolean", "enum": [True], "description": "Removes the company and stops Gus adding it again. It can't be undone here."},
+                        "reason": WHY},
+                       ["company", "reason"], update_company),
     "list_events": ("What has happened at the user's companies, freshest and strongest first: funding, a new leader, a post about hiring, a strong "
                     "role. \"What's firing\" is this list.",
                     {"company": COMPANY, "limit": LIMIT, "offset": OFFSET}, [], list_events),
     "create_event": ("Record news Gus missed at a company. It needs a link and a real date.",
                      {"company": COMPANY, "type": _s("What kind of news.", enum=E.TYPES), "summary": _s("One line on what happened."),
-                      "url": _s("A link to the news."), "date": _s("When it happened, YYYY-MM-DD.")}, ["company", "type", "url", "date"], create_event),
+                      "url": _s("A link to the news."), "date": _s("When it happened, YYYY-MM-DD."), "reason": WHY}, ["company", "type", "url", "date"], create_event),
     "update_event": ("Correct an event, or dismiss one that isn't news. A dismissed event stops counting but stays on record.",
                      {"event_id": _s("From list_events."), "type": _s("What kind of news.", enum=E.TYPES), "summary": _s("One line on what happened."),
-                      "date": _s("YYYY-MM-DD."), "dismissed": {"type": "boolean"}}, ["event_id"], update_event),
+                      "date": _s("YYYY-MM-DD."), "dismissed": {"type": "boolean"}, "reason": WHY}, ["event_id", "reason"], update_event),
     "list_people": ("The people mapped at the user's companies, with the evidence for each and how close they are to the user.",
                     {"company": COMPANY, "stage": _s("Only people at this stage.", enum=PERSON_STAGES), "limit": LIMIT, "offset": OFFSET}, [], list_people),
     "create_person": ("Record a person by hand, such as a recruiter who got in touch. Their company must already be one of the user's companies.",
                       {"name": _s("Their name."), "company": COMPANY, "role": _s("Their job title."), "url": _s("Their public profile."),
-                       "kind": _s("Why they matter.", enum=PERSON_KINDS), "evidence": _s("How the user knows they are there.")},
+                       "kind": _s("Why they matter.", enum=PERSON_KINDS), "evidence": _s("How the user knows they are there."), "reason": WHY},
                       ["name", "company"], create_person),
     "update_person": ("Move a person along (contacted, replied and so on), set a note, or record the LinkedIn degree the user saw on their profile.",
                       {"person_id": _s("From list_people."), "stage": _s("The new stage.", enum=PERSON_STAGES), "note": _s("Replaces the note."),
                        "degree": {"type": ["integer", "null"], "enum": [1, 2, 3, None], "description": "LinkedIn degree; null clears it."},
-                       "via": _s("Who connects them, for a 2nd-degree contact.")}, ["person_id"], update_person),
+                       "via": _s("Who connects them, for a 2nd-degree contact."), "reason": WHY}, ["person_id", "reason"], update_person),
     "list_moves": ("This week's moves: one person, the event behind it, the angle and a draft message. Only the planner makes moves.",
                    {"status": _s("Only moves with this status.", enum=["todo", "done", "skipped"]),
                     "week": _s("Another week, like 2026-W46. Left out, this week.")}, [], list_moves),
@@ -539,8 +549,13 @@ def call(name: str, args: dict, who: str = "") -> dict:
     elif problem := wrong(name, args):
         out = {"error": problem}
     else:
+        why = " ".join(str(args.get("reason") or "").split())[:300] or None
         try:
-            out = TOOLS[name][3](args)
+            if is_write(name) and name != "create_run":  # a run logs its own changes, as Gus's
+                with changes.watching("claude", why):
+                    out = TOOLS[name][3]({k: v for k, v in args.items() if k != "reason" or name == "update_role"})
+            else:
+                out = TOOLS[name][3](args)
         except ValueError as e:
             out = {"error": str(e)}
     target = next((str(args[k]) for k in ("role_id", "move_id", "event_id", "person_id", "company", "kind") if args.get(k)), "")

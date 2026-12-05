@@ -1,0 +1,21 @@
+id: see-what-changed-at-companies
+requirement: What changed covers my companies and their news as well as my roles. Each line says who added or changed what, and why.
+given: scanned
+check:
+  - open Companies
+  - click "Harborlight"
+  - click "+ Add news"
+  - type "https://example.com/harborlight-series-b" into "Link for Harborlight"
+  - type "Raised a Series B" into "Summary for Harborlight"
+  - click "Save"
+  - see "Raised a Series B"
+  - Claude puts "Harborlight" in tier A, saying "it just raised"
+  - open Activity
+  - see "What changed"
+  - see "You recorded news at"
+  - see "Raised a Series B"
+  - see "Claude changed the tier of"
+  - see "B → A"
+  - see "it just raised"
+  - '"it just raised" appears before "You recorded news at"'
+judge: Can I tell what was done to my companies, by whom and why, as easily as I can for my roles?
