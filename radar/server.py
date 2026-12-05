@@ -867,8 +867,8 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             return self.send(400, {"error": "Bad JSON"})
         if path == "/mcp":
-            reply = mcp.handle(body, who)
-            return self.send(202, b"") if reply is None else self.send(200, reply)
+            reply = mcp.handle(body, who, self.headers)
+            return self.send(202, b"") if reply is None else self.send(mcp.http_status(reply), reply)
         if path == "/api/mcp-token":  # made here and shown once; Gus keeps only its hash
             from radar import mcp
             if body.get("action") == "remove":
