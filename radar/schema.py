@@ -48,7 +48,7 @@ OBJECTS = {
     "companies": ("companies.json", r".", ["status"],
                   {"fit": NUM, "fit_why": STR, "source": STR, "signal": STR, "investors": LIST,
                    "product_leaders": LIST, "tier_locked": BOOL, "favourite": BOOL, "vetoed": BOOL, "reassess": BOOL,
-                   "board_guess": DICT, "board_guess_rejected": LIST, "careers_url_broken": BOOL,
+                   "board_guess": DICT, "board_guess_rejected": LIST, "careers_url_broken": BOOL, "no_board": BOOL,
                    "website": STR, "website_locked": BOOL, "website_broken": BOOL, "website_checked": STR,
                    "signup_url": STR, "signup_checked": STR},
                   {"status": COMPANY_STATUS, "tier": TIERS}),

@@ -153,3 +153,37 @@ class Addresses(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LookingAgain(FindingBoards):
+    """From the cockpit's No job board list: look for one company's board now, or say it has none."""
+    def ask(self, records, body, careers_hit=None, name_hit=None):
+        from radar import server
+        (self.data / "companies.json").write_text(json.dumps(records))
+        with mock.patch.object(server, "COMPANIES", self.data / "companies.json"), mock.patch.object(resolve, "from_careers", lambda url: careers_hit), \
+             mock.patch.object(resolve, "resolve", lambda name: name_hit):
+            out = (server.set_no_board if "none" in body else server.find_board)(body)
+        return out, json.loads((self.data / "companies.json").read_text())
+
+    def test_an_address_you_give_is_kept_and_its_board_watched_at_once(self):
+        out, saved = self.ask({"Acme": {"status": "watched", "no_board": True, "careers_url_broken": True}}, {"name": "Acme", "address": "acme.example/careers"}, careers_hit=HIT)
+        self.assertEqual((out["found"], out["board"], self.rows()), ("board", "ashby:acme", ["Other", "Acme"]))
+        self.assertEqual(saved["Acme"], {"status": "watched", "careers_url": "https://acme.example/careers", "board": "ashby:acme"})
+
+    def test_a_board_found_by_name_still_waits_for_you(self):
+        out, saved = self.ask({"Acme": {"status": "watched"}}, {"name": "Acme"}, name_hit=HIT)
+        self.assertEqual((out["found"], self.rows(), saved["Acme"]["board_guess"]["board"]), ("guess", ["Other"], "ashby:acme"))
+        self.assertNotIn("board", saved["Acme"])
+
+    def test_nothing_found_says_so_and_notes_the_day(self):
+        out, saved = self.ask({"Acme": {"status": "watched", "board_guess_rejected": ["ashby:acme"]}}, {"name": "Acme"}, name_hit=HIT)
+        self.assertEqual((out["found"], out["board"], saved["Acme"]["guess_checked"]), (None, None, str(date.today())))
+
+    def test_a_company_you_said_has_no_board_isnt_counted_or_guessed_at(self):
+        from radar import boardhealth
+        out, saved = self.ask({"Acme": {"status": "watched", "board_guess": {"board": "ashby:acme"}}, "Other Co": {"status": "watched"}}, {"name": "Acme", "none": True})
+        self.assertEqual((out, saved["Acme"]), ({"ok": True}, {"status": "watched", "no_board": True}))
+        with mock.patch("radar.matching.load_config", lambda: {}):
+            self.assertEqual((sorted(resolve.missing()), boardhealth.without_board(saved), sorted(boardhealth.boardless(saved))), (["Other Co"], (1, 1), ["Acme", "Other Co"]))
+        _, saved = self.ask(saved, {"name": "Acme", "none": False})
+        self.assertNotIn("no_board", saved["Acme"])
