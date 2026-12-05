@@ -16,6 +16,7 @@ and after a piece of work and logs what differs, whoever did it and by whatever 
 from __future__ import annotations
 
 import json
+import os
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -28,6 +29,7 @@ from radar.store import read
 
 ACTORS, FIELDS = CHANGE_ACTORS, CHANGE_FIELDS  # who may make a change, and the fields the log watches on a role
 OBJECTS = CHANGE_OBJECTS  # what a line can be about; a line with no `object` is about a role
+GUS = ("triage", "research", "scan")  # the actors that are Gus's own work
 
 
 
@@ -64,6 +66,11 @@ def append(changes: list[dict], jobs: Path = JOBS) -> None:
     """Add these to the log of this jobs store. Call it holding that store's lock, so lines arrive in the order made."""
     if not changes:
         return
+    run = os.environ.get("GUS_RUN")  # the run under way (radar.runs): what Gus changes during it is that run's, what you or Claude change isn't
+    if run:
+        for c in changes:
+            if c.get("actor") in GUS and not c.get("run"):
+                c["run"] = run
     path = log_of(jobs)
     path.parent.mkdir(exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:

@@ -29,7 +29,7 @@ from radar.jobs import NOT_CONFIRMED, location_unconfirmed, role_key, same_compa
 from radar.matching import role_type, where
 from radar.paths import COMPANIES, DATA, JOBS, PROFILE, ROOT, SIGNALS, WATCHLIST
 from radar.schema import JOB_STAGES, OUTCOMES, PERSON_STAGES, SKIP_ABOUT, SKIP_REASON_WAS, SKIP_REASONS
-from radar import changes, firstrun, links, service, settings, sources, usage
+from radar import changes, firstrun, links, runs, service, settings, sources, usage
 from radar.settings import secret
 from radar.store import locked, read
 
@@ -143,6 +143,7 @@ def state():
             "x": read(DATA / "x_state.json", {}),
             "sources": sources.status(),
             "last_agent_run": last_agent_run(),
+            "last_research": runs.last_research(),
             "boards": len(watched),
             "claude": mcp_status(),
         },
@@ -601,7 +602,17 @@ def recent_changes(days=7, most=2000):
     """The last week of the change log, newest first, each change with its role's company and title."""
     since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
     found = changes.find(since, jobs=JOBS)
-    return {"changes": changes.named(found[:most], read(JOBS, {})), "total": len(found)}
+    shown = changes.named(found[:most], read(JOBS, {}))
+    wanted = {c.get("run") for c in shown} - {None}
+    return {"changes": shown, "total": len(found), "runs": {r["id"]: r for r in runs.all_runs() if r["id"] in wanted}}
+
+
+def run_steps(run_id):
+    """A run's steps, while they're kept, and its report."""
+    rec = next((r for r in runs.all_runs() if r["id"] == run_id), None)
+    if not rec:
+        return {"error": "No such run"}
+    return {"run": rec, "steps": runs.steps(run_id), "report": runs.report(rec), "kept_days": runs.KEEP_DAYS}
 
 
 def point_at(j, url):
@@ -747,6 +758,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, get_job(parse_qs(urlparse(self.path).query).get("id", [""])[0]))
         if path == "/api/settings":
             return self.send(200, settings_payload())
+        if path == "/api/run-steps":
+            return self.send(200, run_steps(parse_qs(urlparse(self.path).query).get("id", [""])[0]))
         if path == "/api/changes":  # Activity's What changed: the last week, asked for when Activity opens, not in /api/state
             return self.send(200, recent_changes())
         if path == "/api/profile":
