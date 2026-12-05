@@ -873,6 +873,11 @@ function healthRows() {  // each thing Gus depends on: [kind, name, what it says
     nb.all ? [grew > 0 ? "warm" : "", `Companies without a job board · ${nb.all}`, `Gus can't see their roles${nb.watched ? `. ${nb.watched} ${nb.watched === 1 ? "is one" : "are ones"} you watch` : ""}${t.days && t.no_board_then != null ? ` · ${grew > 0 ? `${grew} more than` : grew < 0 ? `${-grew} fewer than` : "the same as"} ${t.days === 7 ? "a week" : nDays(t.days)} ago` : ""}`] : null,
     [feedErrs.length ? "warm" : "done", "News feeds", feedErrs.length ? `${feedErrs.length} didn't work on the last check` : "All worked on the last check"],
     [h.last_agent_run ? "done" : "", "Research", h.last_agent_run ? `Last ran ${ago(h.last_agent_run)}${h.last_research ? ` · ${nSteps(h.last_research.steps || 0)} · ${h.last_research.changes || 0} change${h.last_research.changes === 1 ? "" : "s"}` : ""}` : "Not run yet. Full run starts it"],
+    (() => {
+      const t = h.taken_back || {}, part = (x, who) => x && x.of ? `${x.undone} of ${who}'s last ${x.of} change${x.of === 1 ? "" : "s"}` : "", often = x => x && x.of >= 5 && x.undone / x.of >= 0.2;
+      const said = [part(t.gus, "Gus"), part(t.claude, "Claude")].filter(Boolean).join(" · ");
+      return [often(t.gus) || often(t.claude) ? "warm" : said ? "done" : "", "Taken back", said || "Nothing of Gus's or Claude's to take back yet"];
+    })(),
     [h.signals_waiting > 50 ? "warm" : h.signals_waiting ? "done" : "", "News to read", h.signals_waiting ? `${h.signals_waiting} item${h.signals_waiting === 1 ? "" : "s"}. The next Full run reads them` : "Nothing waiting"],
     [h.x && h.x.day ? "done" : "", "X", h.x && h.x.day ? `${h.x.used || 0} posts read today` : `Off. <a href="#settings/sources">Turn it on in Settings</a>`],
     [h.claude.token && h.claude.token.old ? "warm" : h.claude.last_used ? "done" : "", "Claude connection", `${h.claude.last_used ? "Last connected " + ago(h.claude.last_used) : "Not connected yet"}${h.claude.refused ? ` · ${h.claude.refused} refused` : ""}${h.claude.token && h.claude.token.old ? " · token is old" : ""}`],
@@ -900,16 +905,53 @@ function thisMonth() {
 }
 
 // What changed: the last week of the change log, fetched when Activity opens (it isn't in /api/state)
-let CHG = null, chgAt = 0;
+let CHG = null, chgAt = 0, chgSeen, chgLoading = false;  // chgSeen: when you last looked, as it was when this visit began
 const chgOpen = new Set();
 const WHO = { you: "You", claude: "Claude", triage: "Gus", research: "Gus", scan: "Gus" };
 let chgWho = "all";  // whose changes the list shows
 const CO_STATUS = { candidate: "Found", watched: "Watched", maybe: "Maybe", rejected: "Not a fit" };
 const STAGE_NAME = { new: "New", skipped: "Skipped", ...LABEL };
 async function loadChanges() {
-  chgAt = Date.now();
+  if (chgLoading) return;
+  chgLoading = true; chgAt = Date.now();
   const d = await fetch("/api/changes", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
-  if (d) { CHG = d; if ((location.hash || "").startsWith("#health")) render(true); }
+  chgLoading = false;
+  if (!d) return;
+  CHG = d;
+  if (chgSeen === undefined) { chgSeen = d.seen || null; fetch("/api/changes/seen", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {}); }
+  if ((location.hash || "").startsWith("#health")) render(true);
+}
+// Take back what Gus or Claude did: one line, or every line of a group that still can be
+const UNDO = {};  // the changes behind each Undo button on the page
+async function undoChg(k) {
+  const ids = UNDO[k] || [], co = CHG.changes.find(c => ids.includes(c.id) && c.object === "company" && c.field === "added");
+  if (co && !confirm(`Remove ${co.company} for good? Gus won't add it again.`)) return;
+  const d = await post("/api/undo", { ids });
+  if (!d) return;
+  toast(d.note || (co ? `Removed ${co.company}. Gus won't add it again` : "Undone"));
+  await loadChanges(); load();
+}
+function undoButton(cs) {  // for these changes: nothing when none can be taken back
+  const can = cs.filter(c => c.can_undo);
+  if (!can.length) return "";
+  const k = can[0].id + ":" + can.length;
+  UNDO[k] = can.map(c => c.id);
+  return `<button class="link" onclick="undoChg(${jsq(k)})">${cs.length === 1 ? "Undo" : can.length === cs.length ? `Undo all ${can.length}` : `Undo the other ${can.length}`}</button>`;
+}
+const isNew = c => new Date(c.at) > new Date(chgSeen);  // since you last looked
+function sinceSeen(shown) {  // one sentence on what Gus and Claude did since you last looked; nothing when that's nothing
+  if (!chgSeen) return "";
+  const fresh = shown.filter(isNew), n = f => fresh.filter(f).length, gus = c => WHO[c.actor] === "Gus";
+  const read = S.jobs.filter(j => j.score != null && j.first_seen && new Date(j.first_seen) > new Date(chgSeen)).length, s = (k, one, many) => k ? `${k} ${k === 1 ? one : many}` : "";
+  const did = [s(read, "role", "roles") && `read ${s(read, "role", "roles")}`, s(n(c => c.actor === "triage"), "x", "x") && `skipped ${n(c => c.actor === "triage")}`,
+    s(n(c => gus(c) && c.object === "company" && c.field === "added"), "company", "companies") && `added ${s(n(c => gus(c) && c.object === "company" && c.field === "added"), "company", "companies")}`,
+    s(n(c => gus(c) && c.object === "event" && c.field === "added"), "piece of news", "pieces of news") && `recorded ${s(n(c => gus(c) && c.object === "event" && c.field === "added"), "piece of news", "pieces of news")}`,
+    s(n(c => gus(c) && c.object === "person" && c.field === "added"), "person", "people") && `mapped ${s(n(c => gus(c) && c.object === "person" && c.field === "added"), "person", "people")}`].filter(Boolean);
+  const other = n(c => gus(c) && c.actor !== "triage" && c.field !== "added"), claude = n(c => c.actor === "claude");
+  if (other) did.push(`made ${s(other, "other change", "other changes")}`);
+  const list = did.length > 1 ? did.slice(0, -1).join(", ") + " and " + did[did.length - 1] : did[0];
+  const said = [list && `Gus ${list}.`, claude && `Claude changed ${s(claude, "thing", "things")}.`].filter(Boolean).join(" ");
+  return said ? `<p class="since">Since you last looked, ${ago(chgSeen)}: ${said}</p>` : "";
 }
 function openChanged(id) {  // a role on your board opens there, as its card does; any other shows what it is
   const j = S.jobs.find(o => o.id === id);
@@ -994,46 +1036,54 @@ function chgLine(c, all) {  // one line of the timeline: when, who did what to w
   else if (c.field === "title" || c.field === "location") {
     what = `${who} changed the ${c.field} of ${role}${c.old ? ` <span>· was ${esc(c.old)}</span>` : ""}`; move = `<span>${c.field === "title" ? "Title" : "Location"}</span>`;
   } else { what = c.new ? `${who} set the folder for ${role} <span>· ${esc(c.new)}</span>` : `${who} cleared the folder for ${role}`; move = "<span>Folder</span>"; }
-  return `<article class="mv"><div class="tl"><time datetime="${esc(c.at)}">${chgTime(c.at)}</time><span class="tl-what">${what}${why}</span><span class="tl-move">${move}</span></div>${was}</article>`;
+  return `<article class="mv${c.undone_at ? " undone" : ""}"><div class="tl"><time datetime="${esc(c.at)}">${chgTime(c.at)}</time><span class="tl-what">${what}${why}</span><span class="tl-move">${c.undone_at ? "<span>You undid this</span>" : move + undoButton([c])}</span></div>${was}</article>`;
+}
+function chgGroup(k, head, sub, cs, row) {  // many changes of one kind as one line that opens: Undo for all that still can be, and for each inside
+  const on = chgOpen.has(k), gone = cs.every(c => c.undone_at), t = `onclick="toggleChg(${jsq(k)})" aria-expanded="${on}"`;
+  const item = c => `<div class="follow tl-what item${c.undone_at ? " undone" : ""}"><span>${row(c)}</span>${c.undone_at ? `<span class="tl-move"><span>You undid this</span></span>` : c.can_undo && cs.length > 1 ? `<span class="tl-move">${undoButton([c])}</span>` : ""}</div>`;
+  return `<article class="mv${on ? " open" : ""}${gone ? " undone" : ""}"><div class="tl">
+    <time datetime="${esc(cs[0].at)}">${chgTime(cs[0].at)}</time><button class="tl-what" ${t}><b>${head}</b>${sub}</button>
+    <span class="tl-move">${gone ? `<span>You undid ${cs.length === 1 ? "this" : "these"}</span>` : `<button class="tl-open" ${t}>${on ? "Close" : "Open"}</button>${undoButton(cs)}`}</span></div>
+    ${on ? `<div class="mv-body">${cs.map(item).join("")}${runOf(cs[0].run)}</div>` : ""}</article>`;
 }
 function whatChanged() {
-  if (!CHG || Date.now() - chgAt > 30000) loadChanges();
+  if (!CHG || chgSeen === undefined || Date.now() - chgAt > 30000) loadChanges();
   if (!CHG) return `<div class="empty">Loading what changed…</div>`;
-  const all = CHG.changes;  // a reason for skipping given with the skip shows on the skip; one cleared with a move isn't news
-  const shown = all.filter(c => c.field !== "skip_reason" || (c.new && !all.some(o => o.role === c.role && o.at === c.at && o.field === "stage")));
+  const all = CHG.changes;  // a reason for skipping given with the skip shows on the skip; one cleared with a move isn't news; your taking-back shows on the line taken back
+  const shown = all.filter(c => !c.undoes && (c.field !== "skip_reason" || (c.new && !all.some(o => o.role === c.role && o.at === c.at && o.field === "stage"))));
   if (!shown.length) return `<div class="empty">Nothing changed this week.</div>`;
   const by = w => shown.filter(c => w === "all" || WHO[c.actor] === w), mine = by(chgWho);
-  const who = `<div class="pipe-bar mt-3"><div class="tabs chips-row" role="group" aria-label="Changed by">${["all", "You", "Gus", "Claude"].map(w =>
+  const who = sinceSeen(shown) + `<div class="pipe-bar mt-3"><div class="tabs chips-row" role="group" aria-label="Changed by">${["all", "You", "Gus", "Claude"].map(w =>
     `<a href="#health" class="${w === chgWho ? "on" : ""}" onclick="event.preventDefault();chgWho='${w}';render(true)">${w === "all" ? "All" : w} <span class="sub">${by(w).length}</span></a>`).join("")}</div><span class="sub mt-2">The last 7 days</span></div>`;
   if (!mine.length) return who + `<div class="empty">${chgWho === "You" ? "You" : chgWho} changed nothing this week.</div>`;
   const days = new Map();
   for (const c of mine) { const d = chgDay(c.at); if (!days.has(d)) days.set(d, []); days.get(d).push(c); }
+  let marked = !chgSeen || !mine.some(isNew) || mine.every(isNew);  // a line where you'd got to, when there's something either side of it
+  const here = c => { if (marked || isNew(c)) return ""; marked = true; return `<div class="seen-line">You last looked here</div>`; };
   return who + [...days].map(([d, cs]) => {
-    const skips = cs.filter(c => c.actor === "triage"), k = "triage:" + d, open = chgOpen.has(k);
+    const skips = cs.filter(c => c.actor === "triage");
     let grouped = false;
     const gusKey = c => WHO[c.actor] === "Gus" && GUS_DID[c.object + ":" + c.field] ? `gus:${c.object}:${c.field}:${c.reason || ""}:${c.run || ""}` : "";  // a run's work of one kind is one line that opens
     const gus = new Map(), told = new Set();
     for (const c of cs) { const g = gusKey(c); if (g) gus.set(g, [...(gus.get(g) || []), c]); }
-    const lines = cs.map(c => {
+    const before = here(cs[0]);  // above the day's heading when the day starts with what you'd seen
+    const lines = cs.map((c, i) => {
       const g = gusKey(c), same = g ? gus.get(g) : [];
+      let line;
       if (same.length > 1) {
         if (told.has(g)) return "";
         told.add(g);
-        const gk = g + ":" + d, on = chgOpen.has(gk);
-        return `<article class="mv${on ? " open" : ""}"><button class="tl" onclick="toggleChg(${jsq(gk)})" aria-expanded="${on}">
-        <time datetime="${esc(c.at)}">${chgTime(c.at)}</time><span class="tl-what"><b>Gus ${GUS_DID[c.object + ":" + c.field](same.length)}</b>${c.reason ? ` <span>· ${esc(c.reason)}</span>` : ""}</span>
-        <span class="tl-move"><span>${on ? "Close" : "Open"}</span></span></button>
-        ${on ? `<div class="mv-body">${same.map(x => `<div class="follow tl-what">${chgAbout(x)}${x.field === "tier" || x.field === "status" ? ` <span>· ${chgOther(x)[2].replace(/<\/?span>/g, "")}</span>` : ""}</div>`).join("")}${runOf(c.run)}</div>` : ""}</article>`;
+        line = chgGroup(g + ":" + d, `Gus ${GUS_DID[c.object + ":" + c.field](same.length)}`, c.reason ? ` <span>· ${esc(c.reason)}</span>` : "", same,
+          x => `${chgAbout(x)}${x.field === "tier" || x.field === "status" ? ` <span>· ${chgOther(x)[2].replace(/<\/?span>/g, "")}</span>` : ""}`);
+      } else if (c.actor !== "triage") line = chgLine(c, all);
+      else {
+        if (grouped) return "";
+        grouped = true;
+        line = chgGroup("triage:" + d, `Gus skipped ${skips.length} role${skips.length === 1 ? "" : "s"}`, ` <span>scoring under 5</span>`, skips, x => `${chgRole(x)} <span>· ${esc(x.reason || "")}</span>`);
       }
-      if (c.actor !== "triage") return chgLine(c, all);
-      if (grouped) return "";
-      grouped = true;
-      return `<article class="mv${open ? " open" : ""}"><button class="tl" onclick="toggleChg(${jsq(k)})" aria-expanded="${open}">
-        <time datetime="${esc(skips[0].at)}">${chgTime(skips[0].at)}</time><span class="tl-what"><b>Gus skipped ${skips.length} role${skips.length === 1 ? "" : "s"}</b> <span>scoring under 5</span></span>
-        <span class="tl-move"><span>${open ? "Close" : "Open"}</span></span></button>
-        ${open ? `<div class="mv-body">${skips.map(c => `<div class="follow tl-what">${chgRole(c)} <span>· ${esc(c.reason || "")}</span></div>`).join("")}${runOf(skips[0].run)}</div>` : ""}</article>`;
+      return (i ? here(c) : "") + line;
     }).join("");
-    return `<h3 class="day">${d}</h3>${lines}`;
+    return `${before}<h3 class="day">${d}</h3>${lines}`;
   }).join("") + (CHG.total > all.length ? `<p class="sub">Showing the newest ${all.length} of ${CHG.total} changes this week.</p>` : "");
 }
 
@@ -1478,6 +1528,7 @@ function search(q) {  // the screen you're on shows only what matches, as you ty
 }
 function openCompany(name) { window._acctq = name; location.hash = "accounts"; }
 window.addEventListener("hashchange", () => {
+  if (!(location.hash || "").startsWith("#health")) chgSeen = undefined;
   if (!LISTS[viewNow()] && Q) { $("q").value = ""; setQ(""); }  // nothing to filter on Activity or Settings, so the box doesn't pretend to
   if (location.hash !== "#accounts") window._acctq = "";  // a company opened from another screen doesn't leave Companies filtered when you come back
   openRoleId = lastSkip = whyOpen = null; render(true);

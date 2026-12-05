@@ -1,0 +1,16 @@
+id: since-you-last-looked
+requirement: What changed opens by telling me, in one sentence, what Gus and Claude did since I last looked, and marks in the list where I'd got to. When nothing has happened since, it says nothing.
+given: demo
+check:
+  - open Activity
+  - see "Since you last looked"
+  - see "Gus recorded 3 pieces of news"
+  - see "You last looked here"
+  - '"Gus recorded 3 pieces of news" appears before "You last looked here"'
+  - '"What changed" appears before "Since you last looked"'
+  - open Pipeline
+  - open Activity
+  - see "The last 7 days"
+  - not see "Since you last looked"
+  - not see "You last looked here"
+judge: Do I know in a glance what's new since my last visit, without three big numbers pushing the list down?

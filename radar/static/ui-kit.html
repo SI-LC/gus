@@ -219,17 +219,20 @@
     <span class="tl-move"><span>Note</span></span></div>
     <button class="was" aria-expanded="false"><span>Spoke to the hiring manager at the meetup. Wants someone who has run a payments roadmap; follow up after the Series C news.</span></button></article>
   <h3 class="day">Yesterday</h3>
-  <article class="mv"><button class="tl"><time>07:15</time><span class="tl-what"><b>Gus skipped 12 roles</b> <span>scoring under 5</span></span>
-    <span class="tl-move"><span>Open</span></span></button></article>
-  <article class="mv open"><button class="tl" aria-expanded="true"><time>06:00</time><span class="tl-what"><b>Gus recorded 2 pieces of news</b> <span>· Finding new companies</span></span>
-    <span class="tl-move"><span>Close</span></span></button>
-    <div class="mv-body"><div class="follow tl-what">Northwind <span>· Raised a Series B</span></div><div class="follow tl-what">Juniper Health <span>· New VP Product</span></div>
+  <article class="mv"><div class="tl"><time>07:15</time><button class="tl-what"><b>Gus skipped 12 roles</b> <span>scoring under 5</span></button>
+    <span class="tl-move"><button class="tl-open">Open</button><button class="link">Undo all 12</button></span></div></article>
+  <article class="mv undone"><div class="tl"><time>07:10</time><span class="tl-what">Gus added <a class="link" href="#">Northwind</a> to your companies</span><span class="tl-move"><span>You undid this</span></span></div></article>
+  <div class="seen-line">You last looked here</div>
+  <p class="since">Since you last looked, 2d ago: Gus read 48 roles, skipped 31 and recorded 3 pieces of news. Claude changed 1 thing.</p>
+  <article class="mv open"><div class="tl"><time>06:00</time><button class="tl-what" aria-expanded="true"><b>Gus recorded 2 pieces of news</b> <span>· Finding new companies</span></button>
+    <span class="tl-move"><button class="tl-open">Close</button><button class="link">Undo the other 1</button></span></div>
+    <div class="mv-body"><div class="follow tl-what item"><span>Northwind <span>· Raised a Series B</span></span><span class="tl-move"><button class="link">Undo</button></span></div><div class="follow tl-what item undone"><span>Juniper Health <span>· New VP Product</span></span><span class="tl-move"><span>You undid this</span></span></div>
       <div class="follow run-of"><span class="sub">From the run at 06:00 · 14 steps · 9 min</span> <button class="link" aria-expanded="true">Hide the steps</button>
         <div class="run-steps"><div class="tl"><time>06:01</time><span class="tl-what">Searched the web <span>· Northwind Series B</span></span></div>
           <div class="tl"><time>06:02</time><span class="tl-what">Read a page <span>· example.com/northwind-series-b</span></span></div>
           <div class="sub run-more"><button class="link">Show all 14</button> · <button class="link">Hide the report</button></div>
           <div class="run-report">Added 2 pieces of news and 1 company. Nothing needed your attention.</div></div></div></div></article>
-  <p class="kit-use sub kit-gap">A <code>.day</code> heading over each day, newest first, then one <code>.tl</code> line for each thing that happened: the time, who did what to which role and, in bold, why, then in <code>.tl-move</code> the move itself, from and to. Many of one kind (a scan's skips) are one line that opens. <code>.was</code> holds the text a change replaced, 2 lines until it's clicked. An opened line of Gus's ends with <code>.run-of</code>: the run it came from, its steps in plain words (<code>.run-steps</code>, the first 5 until asked) and its report (<code>.run-report</code>). Never a tool's name or a command's output.</p>
+  <p class="kit-use sub kit-gap">A <code>.day</code> heading over each day, newest first, then one <code>.tl</code> line for each thing that happened: the time, who did what to which role and, in bold, why, then in <code>.tl-move</code> the move itself, from and to. Many of one kind (a scan's skips) are one line that opens. <code>.was</code> holds the text a change replaced, 2 lines until it's clicked. An opened line of Gus's ends with <code>.run-of</code>: the run it came from, its steps in plain words (<code>.run-steps</code>, the first 5 until asked) and its report (<code>.run-report</code>). Never a tool's name or a command's output. What Gus or Claude did ends with <b>Undo</b> (a line that opens: Undo all, and one on each <code>.item</code>); your own lines have none. A line taken back stays, crossed out (<code>.undone</code>), saying you undid it. <code>.since</code> is the one sentence on what's new since you last looked, and <code>.seen-line</code> marks where you'd got to.</p>
 
   <div class="section">Filters and tabs</div>
   <div class="tabs chips-row" role="group" aria-label="Show">
