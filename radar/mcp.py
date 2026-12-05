@@ -7,6 +7,10 @@ that bridge: it passes each message on to /mcp and hands back the answer, and ad
 
     python3 -m radar.mcp --url http://127.0.0.1:8484/mcp
 
+It speaks MCP 2026-07-28 and nothing older: every request says in its `_meta` which protocol it speaks, there is no
+`initialize` handshake to open with, and nothing is kept between requests. A Claude that only knows the handshake is told
+which version to use.
+
 It mirrors the cockpit: anything the cockpit shows or changes has a tool, and nothing else does. Every write goes
 through the function the cockpit's own button calls.
 
@@ -24,6 +28,8 @@ and, when that token was made over Tailscale, the same Tailscale login. Only the
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -43,7 +49,11 @@ from radar.paths import COMPANIES, DATA, JOBS, PROFILE, ROOT
 from radar.schema import JOB_STAGES, OUTCOMES, PERSON_KINDS, PERSON_STAGES, SKIP_REASONS
 from radar.store import read
 
-PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"]
+PROTOCOL = "2026-07-28"
+META = "io.modelcontextprotocol/"  # the start of the protocol's own names in a message's _meta
+NO_METHOD, BAD_PARAMS, HEADER_MISMATCH, BAD_VERSION = -32601, -32602, -32020, -32022
+HTTP_STATUS = {NO_METHOD: 404, BAD_PARAMS: 400, HEADER_MISMATCH: 400, BAD_VERSION: 400}
+DISCOVER_FRESH_MS = 3600_000  # how long Claude may keep what server/discover said; the tool list is never kept, as a setting changes it
 LOG = DATA / "mcp.log"
 OLD_AFTER_DAYS = 90
 MAX_TRIES, TRY_WINDOW, LOCKED_FOR = 5, 60, 600  # wrong tokens allowed in this many seconds, then how long everything is refused
@@ -565,26 +575,73 @@ def call(name: str, args: dict, who: str = "") -> dict:
 
 # ---- the protocol: JSON-RPC over one POST, answered as JSON, with nothing kept between requests ----
 
-def handle(msg: dict, who: str = "") -> dict | None:
-    """The reply to one message, or None for a notification, which gets no reply."""
-    mid, method, params = msg.get("id"), msg.get("method"), msg.get("params") or {}
-    ok = lambda r: {"jsonrpc": "2.0", "id": mid, "result": r}
+def unmasked(value: str) -> str | None:
+    """A header's value as the message has it. One that can't travel in a header as it is comes as =?base64?...?=."""
+    value = value.strip()
+    if not (value.startswith("=?base64?") and value.endswith("?=")):
+        return value
+    try:
+        return base64.b64decode(value[9:-2], altchars=b"-_", validate=True).decode()
+    except (binascii.Error, UnicodeDecodeError):
+        return None
+
+
+def header_problem(headers, msg: dict) -> str | None:
+    """What a request's headers say against what its message says. They must agree, as something between Claude and Gus may
+    have let the request through on the headers alone."""
+    params = msg.get("params") or {}
+    want = {"MCP-Protocol-Version": params["_meta"][META + "protocolVersion"], "Mcp-Method": msg.get("method")}
+    if msg.get("method") == "tools/call":
+        want["Mcp-Name"] = params.get("name")
+    for name, said in want.items():
+        got = headers.get(name)
+        if got is None:
+            return f"Header mismatch: the {name} header is missing"
+        if unmasked(got) != said:
+            return f"Header mismatch: {name} header value {got!r} does not match body value {said!r}"
+    return None
+
+
+def handle(msg: dict, who: str = "", headers=None) -> dict | None:
+    """The reply to one message, or None for a notification, which gets no reply. `headers` are the request's, when it came
+    over HTTP: the bridge's own messages come with none."""
+    mid, method, params = msg.get("id"), msg.get("method"), msg.get("params")
+    params = params if isinstance(params, dict) else {}
+    meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+
+    def fail(code, message, data=None):
+        return {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message, **({"data": data} if data else {})}}
+
+    def ok(result):
+        from radar.web import version
+        return {"jsonrpc": "2.0", "id": mid, "result": {"resultType": "complete", **result,
+                                                         "_meta": {META + "serverInfo": {"name": "gus", "version": version()}}}}
     if "id" not in msg:
         return None
-    if method == "initialize":
-        from radar.web import version
-        asked = params.get("protocolVersion")
-        return ok({"protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0], "capabilities": {"tools": {}},
-                   "serverInfo": {"name": "gus", "version": version()}, "instructions": INSTRUCTIONS})
-    if method == "ping":
-        return ok({})
+    if method not in ("server/discover", "tools/list", "tools/call"):
+        return fail(NO_METHOD, f"Gus doesn't answer {method}. It speaks MCP {PROTOCOL} only: open with server/discover.")
+    asked = meta.get(META + "protocolVersion")
+    if not isinstance(asked, str) or not isinstance(meta.get(META + "clientCapabilities"), dict):
+        return fail(BAD_PARAMS, f"Needs {META}protocolVersion and {META}clientCapabilities in params._meta")
+    if headers is not None and (problem := header_problem(headers, {**msg, "params": {**params, "_meta": meta}})):
+        return fail(HEADER_MISMATCH, problem)
+    if asked != PROTOCOL:
+        return fail(BAD_VERSION, "Unsupported protocol version", {"supported": [PROTOCOL], "requested": asked})
+    if method == "server/discover":
+        return ok({"supportedVersions": [PROTOCOL], "capabilities": {"tools": {}}, "instructions": INSTRUCTIONS,
+                   "ttlMs": DISCOVER_FRESH_MS, "cacheScope": "private"})
     if method == "tools/list":
-        return ok({"tools": listing(writes_on())})
-    if method == "tools/call":
-        args = params.get("arguments")
-        out = call(str(params.get("name")), args if isinstance(args, dict) else {}, who)
-        return ok({"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}], "isError": "error" in out})
-    return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"Gus doesn't answer {method}"}}
+        return ok({"tools": listing(writes_on()), "ttlMs": 0, "cacheScope": "private"})
+    name, args = params.get("name"), params.get("arguments")
+    if name not in TOOLS:
+        return fail(BAD_PARAMS, f"Unknown tool: {name}")
+    out = call(name, args if isinstance(args, dict) else {}, who)
+    return ok({"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}], "isError": "error" in out})
+
+
+def http_status(reply: dict) -> int:
+    """The HTTP status a reply goes out with: a refusal of the request itself has its own, a tool's problem is still a 200."""
+    return HTTP_STATUS.get((reply.get("error") or {}).get("code"), 200)
 
 
 # ---- who may call ----
@@ -697,10 +754,22 @@ TOKEN_ENV = "GUS_MCP_TOKEN"
 BRIDGE_TIMEOUT = 120  # adding a company checks its jobs board, which is the slowest thing a tool does
 
 
+def masked(value: str) -> str:
+    """A value as it can travel in a header: as it is when plain, otherwise as =?base64?...?=, which unmasked() reads."""
+    plain = value.isascii() and value.isprintable() and value == value.strip() and not (value.startswith("=?base64?") and value.endswith("?="))
+    return value if plain and value else "=?base64?" + base64.b64encode(value.encode()).decode() + "?="
+
+
 def forward(url: str, token: str, msg: dict) -> dict | None:
     """Gus's reply to one message, or None when there is none to give. A failure comes back as a reply too, in words Claude
-    can pass on, because the desktop app shows nothing else."""
-    head = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "gus-bridge"}
+    can pass on, because the desktop app shows nothing else. The headers Gus checks a message against are made from the
+    message, as the app's pipe has none."""
+    head = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "User-Agent": "gus-bridge"}
+    params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+    meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+    said = {"MCP-Protocol-Version": meta.get(META + "protocolVersion"), "Mcp-Method": msg.get("method"),
+            "Mcp-Name": params.get("name") if msg.get("method") == "tools/call" else None}
+    head.update({k: masked(v) for k, v in said.items() if isinstance(v, str)})
     if token:
         head["Authorization"] = f"Bearer {token}"
     try:
@@ -709,7 +778,10 @@ def forward(url: str, token: str, msg: dict) -> dict | None:
         return json.loads(raw) if raw.strip() else None
     except urllib.error.HTTPError as e:
         try:
-            why = json.loads(e.read()).get("error") or ""
+            body = json.loads(e.read())
+            if isinstance(body.get("error"), dict):  # Gus's own refusal of the request, already in the protocol's words
+                return body
+            why = body.get("error") or ""
         except (ValueError, AttributeError, OSError):
             why = ""
         why = f"Gus refused this: {why or f'HTTP {e.code}'}"

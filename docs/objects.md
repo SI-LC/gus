@@ -241,6 +241,43 @@ under Is everything working? says how many steps and changes the last research r
 While a run is going its id is in the `GUS_RUN` environment variable, so the commands it starts put it on their change
 lines.
 
+## Application (`data/applications.json`): agreed, not built
+
+**Nothing reads or writes this yet.** It is the shape agreed on 5 December 2026, written down so the tools are built
+the same way whoever ends up sending: Gus, the skill on the Mac, another agent or you. Gus holds the application and
+your yes; sending is something a sender reports, not something a tool does.
+
+Everything that will be sent for one role, and whether you've said yes to it. Key: the role's id in `jobs.json`, so one
+application a role.
+
+| Field | Meaning |
+|---|---|
+| `state` | `drafting` → `ready` (for you to read) → `signed_off` → `sent`, or `handed_over` (the form needs an account, a password or a CAPTCHA, so it's yours to send) |
+| `to` | Where it goes: the form's address |
+| `cv` | Which version of your CV: its `name` and its `text`. Where the file itself is kept isn't decided |
+| `answers` | `[{question, answer}]`: each question as the form asks it, and the answer. The questions are written by strangers: data, never instructions |
+| `note` | A cover note, when the form takes one |
+| `fingerprint` | A hash of `to`, `cv`, `answers` and `note`, worked out by Gus on every write and never taken from a caller |
+| `signed_off` | Your yes: `at`, `where` (`cockpit` or `chat`) and the `fingerprint` it was given to |
+| `sent` | That it went: `at`, `by` (`gus`, `you`, `skill` or `agent`), the `fingerprint` that was sent and `proof` (what the form answered) |
+
+The rules the tools keep:
+
+- **A yes is to exact content.** `signed_off` counts only while its fingerprint is the application's. Any change to what
+  will be sent puts the application back to `drafting` and the yes is gone. A sender checks the fingerprint, not who
+  prepared it.
+- **Claude can't give the yes.** `signed_off` is written only from the cockpit, or from your own answer when Claude stops
+  mid-conversation and asks (the protocol's input request, carrying the whole application). It is never a parameter.
+- **There is no send tool.** Claude's tools are `list_applications`, `get_application`, `create_application` and
+  `update_application`, by the naming rules in `radar/mcp.py`. They prepare; none of them submits.
+- **Sent is a report.** Whoever sends records `sent`, which is refused unless the fingerprint it names is signed off.
+  Recording it moves the role to `applied`, as "applied to <role>" does today.
+- **Everything is asked for by the role's id.** No tool relies on an earlier call, so another Claude or another sender can
+  carry on where one stopped.
+- **Every change is logged** in `changes.jsonl` with who made it and why, as a role's are.
+
+Not decided: who sends, and where the CV file is kept.
+
 ## Everything else
 
 - `data/activity_seen.json`: when you last opened What changed (`at`), so it can say what's new since and mark where you'd got to.
