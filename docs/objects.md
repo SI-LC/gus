@@ -41,6 +41,7 @@ copy furthest along and moving its events and moves across.
 | `note`, `folder` | Yours: a note and where the application files are |
 | `skip_reason` | Why you skipped it: `role` (the job itself isn't right for you, whatever the company, domain or level), `level`, `domain`, `location` (including office days), `pay`, `in_play` (you've applied, are interviewing or are pursuing another role at this company), `conflict` (a competitor of a company you're in play with, or too close to a past employer), `company` (you don't want this company) or `recruiter` (a recruiter's ad that doesn't name the employer). The older `junior` and `senior` become `level`, and `applied_before` becomes `in_play`, at the next scan. Asked for, never required, when you skip a role, and only ever on a role in `skipped`: restoring the role removes it. A role Gus skipped for its score has none |
 | `contacts` | `{person_id: when}`: the mapped people you've messaged about this role |
+| `interviews` | `[{key, at, debrief, thanks, thanked, nudge, nudged, done}]`: the interviews you've written about. `key` is the calendar invite's id, or `hand:<when>` for one you told Gus about; `at` is when it ended. `debrief` is your notes on how it went, `thanks` the thank-you Gus drafted from them and `nudge` the check-in, with `thanked` and `nudged` when you marked each sent. `done` is when you said there's nothing to send or you've heard back |
 
 A role that reached you directly, from a recruiter say, has no ad for a scan to find: add it from the Pipeline page
 ("+ Add a role") or POST `/api/job/add` with `company` and `title`, and optionally `location`, `url`, `description`,
@@ -54,6 +55,14 @@ on its Pipeline card); a changed title, location or description clears the score
 they were. The same four can be corrected on a role found second-hand (a job site, the web, email, X, Hacker News), where
 the copy can be wrong: by Claude, with `update_role`. A changed `url` there keeps the old link in `source_url`. A role
 read from the employer's own board (`source: board`) keeps what its ad says.
+
+After an interview, a role at `interviewing` waits under To do, Follow-ups (`after_interviews` in `/api/state`, worked out by
+`radar.interviews`). Gus knows about an interview from a calendar invite for that company whose end has passed, or because
+you pressed "I had an interview" on the role. For 5 days after the latest one it asks for your notes and drafts a
+thank-you from them, your profile and the role's name, in one small AI call (`prompts/follow_up.md`). From day 5, if no
+other interview is booked there, it offers a check-in the same way; after 21 days it stops. Marking a draft sent, moving
+the role to another stage or saying there's nothing to send ends it. POST `/api/interview` with the role's `id` and an
+`action`: `had`, or with the interview's `key`, `debrief` (with `text`), `draft`, `sent` or `done`. Gus only drafts: you send.
 
 POST `/api/job` also sets any role's `stage`, `note` and `folder`, and a skipped role's `skip_reason`. GET `/api/job?id=<id>` returns one role in full,
 `description` included, which `/api/state` leaves out.

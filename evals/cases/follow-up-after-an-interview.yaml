@@ -1,0 +1,23 @@
+id: follow-up-after-an-interview
+requirement: After an interview, the role is waiting under To do, Follow-ups; I write down how it went, Gus drafts a thank-you from that for me to send myself, and once I've sent it the role stops waiting.
+given: scanned
+check:
+  - open Role Inbox
+  - click "Shortlist"
+  - open Pipeline
+  - drag "Senior Product Manager" to "Interviewing"
+  - click "Senior Product Manager"
+  - click "I had an interview"
+  - '"Follow-ups" is picked'
+  - see "Interviewed today"
+  - type "Met the made-up team. They asked about a launch that slipped." into "How did it go?"
+  - click "Save and draft a thank-you"
+  - see "Thank-you ready"
+  - see "Made-up thank-you"
+  - reload
+  - pick "Follow-ups"
+  - see "Made-up thank-you"
+  - click "Sent"
+  - not see "Made-up thank-you"
+  - see "No application needs a follow-up"
+judge: The morning after an interview, would I know what Gus wants from me, and is it clear the note is mine to send and that Gus hasn't sent anything?

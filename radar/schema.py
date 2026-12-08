@@ -41,7 +41,7 @@ SIGNAL_STATUS = ["new", "processed", "ignored"]
 OBJECTS = {
     "jobs": ("jobs.json", r"^[a-z]+:", ["company", "title", "url", "stage"],
              {"company": STR, "title": STR, "url": STR, "location": STR, "description": STR, "score": INT, "why": STR,
-              "flags": LIST, "history": LIST, "contacts": DICT, "note": STR, "folder": STR, "missed": INT, "also": DICT, "ref": STR, "pruned": STR,
+              "flags": LIST, "history": LIST, "contacts": DICT, "interviews": LIST, "note": STR, "folder": STR, "missed": INT, "also": DICT, "ref": STR, "pruned": STR,
               "source_url": STR, "link_kind": STR, "board": DICT, "same_advert": LIST,
               "location_from": STR, "location_was": STR, "location_checked": STR, "ai_link_tries": INT},
              {"stage": JOB_STAGES, "source": JOB_SOURCES, "found_via": JOB_SOURCES, "text_kind": TEXT_KINDS, "skip_reason": [*SKIP_REASONS, *SKIP_REASON_WAS]}),
