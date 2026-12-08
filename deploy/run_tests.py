@@ -23,8 +23,9 @@ def main(names):
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         results = list(pool.map(run, names))
     failed = [(name, out) for name, code, out in results if code]
-    for name, out in failed:
-        print(f"=== {name}\n{out}")
+    codes = {name: code for name, code, _ in results}
+    for name, out in failed:  # the exit code too: a file whose tests all pass can still end badly, and only the code says how
+        print(f"=== {name} (exit code {codes[name]})\n{out}")
     print(f"{len(results) - len(failed)} of {len(results)} test files passed" + ("".join(f"\n  failed: {name}" for name, _ in failed)))
     return 1 if failed else 0
 

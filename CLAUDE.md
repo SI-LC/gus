@@ -26,7 +26,7 @@ interviewing → closed, or skipped). Every object's fields are in
 - **"what's firing"**: `python3 -m radar.accounts brief`, summarised by account.
 - **"applied to <role>"**: update the stage and record the date.
 - **"did you find <role> at <company>"** or a list of roles the candidate saw elsewhere: add each with `python3 -m radar.recall add "<Company>" "<Title>"`, then run `python3 -m radar.recall` and report what was found, what was skipped and why each miss was missed. Run it where the data is (the Pi).
-- **"run the evals"**: `python3 -m radar.evals run`, after any change to `prompts/triage.md`, the scoring model or the profile. It runs on the Mac and shows whether the model still scores roles the way the candidate would.
+- **"run the evals"**: Gus checks its own scoring on the Pi: with the nightly run after `prompts/triage.md`, the scoring model or the profile changes, after new marks, and monthly. The result is the Scoring check row under Activity, Is everything working?, which also has Check now. The candidate marks roles in the cockpit (To do, Mark roles). `python3 -m radar.evals run` does the same check by hand, where the data is.
 
 ## Reaching Gus on the Pi
 

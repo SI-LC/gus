@@ -1,0 +1,11 @@
+id: scoring-check-waits-for-enough-roles
+requirement: Gus doesn't ask me to mark roles until it has read enough of them for a check to mean something. Until then Activity says so plainly, and nothing shows as a problem.
+given: scanned
+check:
+  - open To do
+  - not see "so Gus can check its scoring"
+  - open Activity
+  - click "Is everything working?"
+  - see "Scoring check"
+  - see "Starts once Gus has read 20 roles"
+judge: Is a new install free of chores it can't yet use, without hiding that the check exists?
