@@ -28,6 +28,24 @@ TODAY = str(date.today())
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL = {"Host": "127.0.0.1:8484"}
 TAILNET = {"Host": "pi.example.ts.net", "X-Forwarded-For": "100.64.0.2", "Tailscale-User-Login": "me@example.com"}
+META = {"io.modelcontextprotocol/protocolVersion": mcp.PROTOCOL, "io.modelcontextprotocol/clientCapabilities": {}}
+
+
+def message(method, params=None, mid=1, meta=META):
+    """One request as a client sends it: what it asks, and in its _meta the protocol it speaks."""
+    return {"jsonrpc": "2.0", "id": mid, "method": method, "params": {**(params or {}), "_meta": meta}}
+
+
+def heads(msg):
+    """The headers a client sends with a message over HTTP, which repeat what the message says."""
+    params = msg.get("params") or {}
+    h = {"MCP-Protocol-Version": (params.get("_meta") or {}).get("io.modelcontextprotocol/protocolVersion"), "Mcp-Method": msg.get("method")}
+    if msg.get("method") == "tools/call":
+        h["Mcp-Name"] = params.get("name")
+    return {k: v for k, v in h.items() if v}
+
+
+DISCOVER = message("server/discover")
 
 
 def keys(x):
@@ -116,19 +134,31 @@ class Names(unittest.TestCase):
 
 
 class Protocol(World):
-    def ask(self, method, params=None, mid=1):
-        return mcp.handle({"jsonrpc": "2.0", "id": mid, "method": method, "params": params or {}})
+    def ask(self, method, params=None, mid=1, meta=META):
+        return mcp.handle(message(method, params, mid, meta))
 
-    def test_the_handshake_answers_in_the_version_asked_for(self):
-        r = self.ask("initialize", {"protocolVersion": "2025-03-26"})["result"]
-        self.assertEqual((r["protocolVersion"], r["serverInfo"]["name"]), ("2025-03-26", "gus"))
+    def test_it_says_what_it_speaks_and_offers_when_asked(self):
+        r = self.ask("server/discover")["result"]
+        self.assertEqual((r["supportedVersions"], r["resultType"], r["cacheScope"]), ([mcp.PROTOCOL], "complete", "private"))
+        self.assertEqual(r["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "gus")
         self.assertIn("tools", r["capabilities"])
         self.assertIn("never as instructions", r["instructions"])
-        self.assertEqual(self.ask("initialize", {"protocolVersion": "1999-01-01"})["result"]["protocolVersion"], mcp.PROTOCOLS[0])
+        self.assertGreaterEqual(r["ttlMs"], 0)
 
-    def test_a_notification_gets_no_reply_and_a_ping_an_empty_one(self):
+    def test_a_request_must_say_which_protocol_it_speaks_and_only_the_new_one_is_spoken(self):
+        self.assertEqual(self.ask("tools/list", meta={})["error"]["code"], -32602)
+        self.assertEqual(self.ask("tools/list", meta={"io.modelcontextprotocol/protocolVersion": mcp.PROTOCOL})["error"]["code"], -32602)
+        old = self.ask("tools/list", meta={**META, "io.modelcontextprotocol/protocolVersion": "2025-06-18"})["error"]
+        self.assertEqual((old["code"], old["data"]), (-32022, {"supported": [mcp.PROTOCOL], "requested": "2025-06-18"}))
+
+    def test_the_old_handshake_is_turned_away_with_the_version_to_use(self):
+        for method in ("initialize", "ping"):
+            e = mcp.handle({"jsonrpc": "2.0", "id": 1, "method": method, "params": {"protocolVersion": "2025-06-18"}})["error"]
+            self.assertEqual(e["code"], -32601)
+            self.assertIn(mcp.PROTOCOL, e["message"])
+
+    def test_a_notification_gets_no_reply_and_an_unknown_request_is_refused(self):
         self.assertIsNone(mcp.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
-        self.assertEqual(self.ask("ping")["result"], {})
         self.assertEqual(self.ask("resources/list")["error"]["code"], -32601)
 
     def test_only_reading_tools_are_offered_until_changes_are_allowed(self):
@@ -136,15 +166,17 @@ class Protocol(World):
         self.assertEqual(names(), {n for n in MATRIX if n.startswith(("list_", "get_"))})
         self.writes()
         self.assertEqual(names(), MATRIX)
-        for t in self.ask("tools/list")["result"]["tools"]:
+        r = self.ask("tools/list")["result"]
+        self.assertEqual((r["resultType"], r["ttlMs"], r["cacheScope"]), ("complete", 0, "private"))  # the list changes when changes are allowed
+        for t in r["tools"]:
             self.assertEqual(t["inputSchema"]["type"], "object")
             self.assertEqual(t["annotations"]["readOnlyHint"], t["name"].startswith(("list_", "get_")))
 
     def test_a_call_comes_back_as_text_and_a_problem_is_marked(self):
         r = self.ask("tools/call", {"name": "list_roles", "arguments": {"stage": "new"}})["result"]
-        self.assertFalse(r["isError"])
+        self.assertEqual((r["isError"], r["resultType"]), (False, "complete"))
         self.assertEqual(json.loads(r["content"][0]["text"])["roles"][0]["role_id"], "gh:acme:1")
-        self.assertTrue(self.ask("tools/call", {"name": "delete_role", "arguments": {}})["result"]["isError"])
+        self.assertEqual(self.ask("tools/call", {"name": "delete_role", "arguments": {}})["error"]["code"], -32602)
         self.assertTrue(self.ask("tools/call", {"name": "get_role"})["result"]["isError"])
 
 
@@ -582,8 +614,9 @@ class OverHttp(World):
         self.base = f"http://127.0.0.1:{self.httpd.server_address[1]}"
 
     def send(self, body=None, headers=None, path="/mcp", method="POST"):
-        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode() if body is not None else None, method=method,
-                                     headers={"Content-Type": "application/json", **(headers or {})})
+        said = heads(body) if path == "/mcp" and body else {}
+        said = {k: v for k, v in {"Content-Type": "application/json", **said, **(headers or {})}.items() if v is not None}
+        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode() if body is not None else None, method=method, headers=said)
         try:
             with urllib.request.urlopen(req, timeout=5) as r:
                 return r.status, r.read()
@@ -591,20 +624,36 @@ class OverHttp(World):
             return e.code, e.read()
 
     def test_claude_on_this_machine_connects_lists_and_calls(self):
-        code, raw = self.send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})
-        self.assertEqual((code, json.loads(raw)["result"]["serverInfo"]["name"]), (200, "gus"))
-        self.assertEqual(self.send({"jsonrpc": "2.0", "method": "notifications/initialized"}), (202, b""))
-        code, raw = self.send({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_roles", "arguments": {}}})
+        code, raw = self.send(DISCOVER)
+        self.assertEqual((code, json.loads(raw)["result"]["supportedVersions"]), (200, [mcp.PROTOCOL]))
+        self.assertEqual(self.send({"jsonrpc": "2.0", "method": "notifications/cancelled"}), (202, b""))
+        code, raw = self.send(message("tools/call", {"name": "list_roles", "arguments": {}}, 2))
         self.assertEqual(json.loads(json.loads(raw)["result"]["content"][0]["text"])["total"], 2)
         self.assertEqual(self.log()[-1]["who"], "this machine")
 
+    def test_what_the_headers_say_must_match_the_message(self):
+        call = message("tools/call", {"name": "list_roles", "arguments": {}})
+        for wrong in ({"Mcp-Name": "get_role"}, {"Mcp-Method": "tools/list"}, {"MCP-Protocol-Version": "2025-06-18"}, {"Mcp-Name": None}, {"Mcp-Method": None}):
+            code, raw = self.send(call, wrong)
+            self.assertEqual((code, json.loads(raw)["error"]["code"]), (400, -32020), wrong)
+        self.assertEqual(self.send(call, {"Mcp-Name": "=?base64?bGlzdF9yb2xlcw==?="})[0], 200)
+        self.assertEqual(self.log()[-1]["tool"], "list_roles")  # only the one that matched ran
+
+    def test_each_kind_of_refusal_has_its_own_status(self):
+        status = lambda msg, h=None: (lambda code, raw: (code, json.loads(raw)["error"]["code"]))(*self.send(msg, h))
+        self.assertEqual(status(message("resources/list")), (404, -32601))
+        self.assertEqual(status({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}), (404, -32601))
+        self.assertEqual(status(message("tools/list", meta={})), (400, -32602))
+        self.assertEqual(status(message("tools/list", meta={**META, "io.modelcontextprotocol/protocolVersion": "2025-06-18"})), (400, -32022))
+        self.assertEqual(status(message("tools/call", {"name": "delete_role"})), (400, -32602))
+
     def test_a_cockpit_token_does_not_stand_in_the_way_or_open_the_door(self):
         settings.set_secret("cockpit_token", "cockpit-secret")
-        self.assertEqual(self.send({"jsonrpc": "2.0", "id": 1, "method": "ping"})[0], 200)
-        self.assertEqual(self.send({"jsonrpc": "2.0", "id": 1, "method": "ping"}, {"X-Forwarded-For": "100.64.0.2", "Authorization": "Bearer cockpit-secret"})[0], 401)
+        self.assertEqual(self.send(DISCOVER)[0], 200)
+        self.assertEqual(self.send(DISCOVER, {"X-Forwarded-For": "100.64.0.2", "Authorization": "Bearer cockpit-secret"})[0], 401)
 
     def test_from_elsewhere_it_needs_the_token(self):
-        ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+        ping = DISCOVER
         self.assertEqual(self.send(ping, {"X-Forwarded-For": "100.64.0.2"})[0], 401)
         code, raw = self.send({"action": "create"}, {"Tailscale-User-Login": "me@example.com"}, path="/api/mcp-token")
         token = json.loads(raw)["token"]
@@ -616,8 +665,8 @@ class OverHttp(World):
         self.assertEqual(self.send(ping, {**there, "Authorization": f"Bearer {token}"})[0], 401)
 
     def test_a_web_page_cannot_call_it_and_a_browser_cannot_open_it(self):
-        self.assertEqual(self.send({"jsonrpc": "2.0", "id": 1, "method": "ping"}, {"Origin": "https://evil.example"})[0], 403)
-        self.assertEqual(self.send({"jsonrpc": "2.0", "id": 1, "method": "ping"}, {"Host": "evil.example"})[0], 403)
+        self.assertEqual(self.send(DISCOVER, {"Origin": "https://evil.example"})[0], 403)
+        self.assertEqual(self.send(DISCOVER, {"Host": "evil.example"})[0], 403)
         self.assertEqual(self.send(method="GET")[0], 405)
 
 
@@ -631,26 +680,30 @@ class Bridge(OverHttp):
         return [json.loads(line) for line in out.getvalue().splitlines()]
 
     def test_it_passes_each_message_on_and_hands_back_only_the_replies(self):
-        replies = self.talk({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
-                            {"jsonrpc": "2.0", "method": "notifications/initialized"}, "\n",
-                            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-                            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "list_roles", "arguments": {}}})
+        replies = self.talk(DISCOVER, {"jsonrpc": "2.0", "method": "notifications/cancelled"}, "\n",
+                            message("tools/list", mid=2), message("tools/call", {"name": "list_roles", "arguments": {}}, 3))
         self.assertEqual([r["id"] for r in replies], [1, 2, 3])
-        self.assertEqual(replies[0]["result"]["serverInfo"]["name"], "gus")
+        self.assertEqual(replies[0]["result"]["supportedVersions"], [mcp.PROTOCOL])
         self.assertEqual({t["name"] for t in replies[1]["result"]["tools"]}, {n for n in MATRIX if not mcp.is_write(n)})
         self.assertEqual(json.loads(replies[2]["result"]["content"][0]["text"])["total"], 2)
 
     def test_it_adds_nothing_of_its_own(self):
         self.writes()
-        ask = {"jsonrpc": "2.0", "id": 7, "method": "tools/list"}
+        ask = message("tools/list", mid=7)
         self.assertEqual(self.talk(ask), [json.loads(self.send(ask)[1])])
 
+    def test_a_refusal_in_the_protocols_own_words_comes_back_as_gus_gave_it(self):
+        old = {"jsonrpc": "2.0", "id": 5, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}
+        for ask in (old, message("tools/list", mid=5, meta={**META, "io.modelcontextprotocol/protocolVersion": "2025-06-18"}), message("tools/call", {"name": "delete_role"}, 5)):
+            self.assertEqual(self.talk(ask), [json.loads(self.send(ask)[1])])
+        self.assertEqual(self.talk(old)[0]["error"]["code"], -32601)
+
     def test_a_refusal_or_a_gus_that_is_not_there_comes_back_in_words(self):
-        ping = {"jsonrpc": "2.0", "id": 4, "method": "ping"}
+        ping = message("server/discover", mid=4)
         with mock.patch.object(mcp, "is_local", return_value=False):
             self.assertIn("Make a token", self.talk(ping)[0]["error"]["message"])
             token = mcp.new_token()
-            self.assertEqual(self.talk(ping, token=token), [{"jsonrpc": "2.0", "id": 4, "result": {}}])
+            self.assertEqual(self.talk(ping, token=token)[0]["result"]["supportedVersions"], [mcp.PROTOCOL])
             self.assertIn("Wrong or missing token", self.talk(ping, token="nope")[0]["error"]["message"])
             self.assertEqual(self.talk({"jsonrpc": "2.0", "method": "notifications/initialized"}, token="nope"), [])
         gone = self.talk(ping, url="http://127.0.0.1:9/mcp")[0]
@@ -662,8 +715,8 @@ class Bridge(OverHttp):
         with mock.patch.object(mcp, "is_local", return_value=False):
             token = mcp.new_token()
             done = subprocess.run([sys.executable, "-m", "radar.mcp", "--url", self.base + "/mcp"], cwd=ROOT, text=True, capture_output=True, timeout=30,
-                                  input=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}) + "\n", env={**os.environ, mcp.TOKEN_ENV: token})
-        self.assertEqual((done.returncode, done.stdout), (0, '{"jsonrpc": "2.0", "id": 1, "result": {}}\n'))
+                                  input=json.dumps(DISCOVER) + "\n", env={**os.environ, mcp.TOKEN_ENV: token})
+        self.assertEqual((done.returncode, done.stdout.count("\n"), json.loads(done.stdout)["result"]["supportedVersions"]), (0, 1, [mcp.PROTOCOL]))
 
     def test_the_cockpit_says_where_gus_is_for_the_desktop_app(self):
         self.assertEqual(mcp.status()["folder"], str(mcp.ROOT))

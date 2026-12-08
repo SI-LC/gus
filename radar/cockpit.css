@@ -216,6 +216,10 @@
   /* A timeline line in a dated list: when, who did what to which role and why, then the move itself */
   .tl { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; width: 100%; min-height: 0; padding: 10px 0;
         text-align: left; background: none; border: 0; border-radius: 0; box-shadow: none; font: inherit; }
+  .mark-top { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 6px; }  /* Mark roles: how far through you are, and the way out */
+  .mark-bar { height: 3px; background: var(--color-line); margin-bottom: 14px; } .mark-bar i { display: block; height: 3px; background: var(--color-muted); }
+  .mark-title { font: 600 20px var(--font-sans); margin: 2px 0 4px; } .mark-ad { margin: 14px 0 6px; max-width: 68ch; white-space: pre-line; color: var(--color-muted); }
+  .mark .actions button { min-width: 96px; } .mark-keys { margin-top: 10px; }  /* four equal answers: none is the one Gus wants */
   button.tl-what, button.tl-open { border: 0; background: none; box-shadow: none; padding: 0; min-height: 0; text-align: left; cursor: pointer; }  /* a line that opens: its words and its Open are the buttons, so Undo can sit beside them */
   button.tl-what { font-family: var(--font-sans); } button.tl-what:hover, button.tl-open:hover { background: none; } button.tl-what:hover b { text-decoration: underline; text-underline-offset: 3px; }
   button.tl-open { font: inherit; color: var(--color-muted); } button.tl-open:hover { color: var(--color-ink); }

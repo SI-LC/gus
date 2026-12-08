@@ -1,0 +1,25 @@
+id: mark-roles-for-the-scoring-check
+requirement: When Gus needs my marks to check its scoring, To do asks for them. I mark one role at a time without seeing Gus's score, I can stop part-way and lose nothing, and roles I prepared or applied for count without my marking them.
+given: demo
+check:
+  - open To do
+  - see "Mark 3 roles so Gus can check its scoring"
+  - click "Mark roles"
+  - see "17 of 19"
+  - see "Product Operations Manager"
+  - see "7 roles you prepared or applied for already count as Apply"
+  - not see "A company you favour, but an operations role."
+  - click "Apply"
+  - see "18 of 19"
+  - see "Product Manager, Trust"
+  - reload
+  - see "18 of 19"
+  - see "Product Manager, Trust"
+  - click "Maybe"
+  - see "Junior Product Manager"
+  - click "No"
+  - see "All marked"
+  - see "Gus checks its scoring with the next Full run"
+  - open To do
+  - not see "so Gus can check its scoring"
+judge: Is it obvious what I'm being asked, which button to press, and how much is left, with nothing that could sway my answer?

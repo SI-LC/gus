@@ -29,7 +29,7 @@ from radar.jobs import NOT_CONFIRMED, location_unconfirmed, role_key, same_compa
 from radar.matching import role_type, where
 from radar.paths import COMPANIES, DATA, JOBS, PROFILE, ROOT, SIGNALS, WATCHLIST
 from radar.schema import JOB_STAGES, OUTCOMES, PERSON_STAGES, SKIP_ABOUT, SKIP_REASON_WAS, SKIP_REASONS
-from radar import changes, firstrun, interviews, links, runs, service, settings, sources, usage
+from radar import changes, evals, firstrun, interviews, links, runs, service, settings, sources, usage
 from radar.settings import secret
 from radar.store import locked, read
 
@@ -134,6 +134,7 @@ def state():
         "progress": service.status()["progress"],
         "last_runs": service.status()["last"],
         "ai": ai_state(),
+        "scoring": {**evals.state(raw_jobs), "nightly": service.status()["enabled"]},  # the scoring check: what's left to mark, and what the last check found
         "meetings": sorted((dict(m, id=k) for k, m in read(DATA / "meetings.json", {}).items()
                             if not m.get("cancelled") and str(m.get("start", "")) >= now()[:10]), key=lambda m: str(m.get("start")))[:20],
         "usage": {**usage.summary(), "daily_limit": settings.daily_limit()},
@@ -181,6 +182,7 @@ def state_key():
         files = sorted(stamp(e.path) for e in os.scandir(DATA))  # data/runs is one of them: it changes when a run is added
     except OSError:
         files = []
+    files += [stamp(p) for p in (evals.ROLES, evals.LABELS, evals.RUNS)]  # a folder down, so the scan above doesn't see them change
     files += [stamp(p) for p in (settings.DEFAULTS, settings.USER, settings.SECRETS, WATCHLIST, PROFILE, firstrun.EXAMPLE)]
     with service._lock:
         jobs = json.dumps([service.running, service.last, service.progress], sort_keys=True, default=str)
@@ -656,6 +658,12 @@ def score_again(ids):
     return {"ok": True, "roles": len(ids)}
 
 
+def marks_left() -> dict:
+    """What the marking screen shows: the roles still to mark, and how far through you are."""
+    s = evals.state()
+    return {"roles": evals.waiting(), "asked": s["asked"], "own": s["own"]}
+
+
 def recent_changes(days=7, most=2000):
     """The last week of the change log, newest first, each change with its role's company and title."""
     since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
@@ -886,6 +894,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, run_steps(parse_qs(urlparse(self.path).query).get("id", [""])[0]))
         if path == "/api/changes":  # Activity's What changed: the last week, asked for when Activity opens, not in /api/state
             return self.send(200, recent_changes())
+        if path == "/api/marks":  # the roles still to mark for the scoring check, with their ads and without their scores
+            return self.send(200, marks_left())
         if path == "/api/profile":
             return self.send(200, {"text": PROFILE.read_text() if PROFILE.exists() else ""})
         if path == "/api/run":
@@ -924,8 +934,8 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             return self.send(400, {"error": "Bad JSON"})
         if path == "/mcp":
-            reply = mcp.handle(body, who)
-            return self.send(202, b"") if reply is None else self.send(200, reply)
+            reply = mcp.handle(body, who, self.headers)
+            return self.send(202, b"") if reply is None else self.send(mcp.http_status(reply), reply)
         if path == "/api/mcp-token":  # made here and shown once; Gus keeps only its hash
             from radar import mcp
             if body.get("action") == "remove":
@@ -949,6 +959,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, add_job(body))
         if path == "/api/undo":
             return self.send(200, undo(body))
+        if path == "/api/marks":
+            try:
+                evals.mark(body.get("id"), body.get("mark"))
+            except ValueError as e:
+                return self.send(200, {"error": str(e)})
+            return self.send(200, {"ok": True, **marks_left()})
         if path == "/api/changes/seen":
             return self.send(200, looked())
         if path == "/api/watch":
@@ -1027,7 +1043,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, ai.test())
             if path == "/api/run":
                 job = body.get("job")
-                if job not in ("run", "scan", "sources"):
+                if job not in ("run", "scan", "sources", "check"):
                     return self.send(400, {"error": "Unknown job"})
                 return self.send(200, {"ok": True, "started": service.start(job)})
         except ValueError as e:

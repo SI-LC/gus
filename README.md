@@ -69,6 +69,8 @@ claude mcp add --transport http gus http://127.0.0.1:8484/mcp
 
 From another device, such as a laptop reaching a Pi over Tailscale, open **Settings → Claude** in the cockpit and press **Create token**. Gus shows the full command once, with the token in it, and keeps only a fingerprint of the token.
 
+Gus speaks MCP 2026-07-28 and nothing older, so it needs a Claude that speaks it too (Claude Code does).
+
 The Claude desktop app can't connect to an address, only start a program, so Gus comes with one that passes its messages on: `python3 -m radar.mcp --url <cockpit>/mcp`. **Settings → Claude** shows the lines to add to the app's config file (Settings → Developer → Edit Config in the app), with the token in them when you've just made one. The app needs a copy of Gus on the same computer to start the program from.
 
 There are 19 tools and they mirror the cockpit: `list_`, `get_`, `create_` and `update_` for roles, companies, events, people and moves, plus `get_run`, `create_run` and `get_profile`. Claude can only read until you turn on **Let Claude make changes**. It can never see or change your settings or keys, rewrite your profile, or make a move: only the weekly planner does that.
@@ -136,15 +138,11 @@ Every pull request installs Gus from scratch, runs a full scan against a made-up
 
 ## Checking the scoring
 
-`tests/test_replies.py` checks the code around the model. To check the model's judgement, label some real roles yourself and compare:
+`tests/test_replies.py` checks the code around the model. To check the model's judgement, Gus compares its scores with what you'd do yourself.
 
-```bash
-python3 -m radar.evals sample   # picks about 40 roles from your Pi (add --local to use this machine's)
-python3 -m radar.evals label    # you mark each one, without seeing its score
-python3 -m radar.evals run      # scores them 3 times, and fails on any good role it would have skipped
-```
+Once Gus has read 20 roles, To do asks you to mark about 30 of them: Apply, Maybe, No or Not open to me, one at a time, without seeing the score. Roles you prepared or applied for count as Apply without asking. Gus then scores them all 3 times and fails the check on any role you'd apply for that it would have skipped, on a job ad that talks its own score up, and when too few of its top scores are roles you'd consider.
 
-Run it after changing `prompts/triage.md`, the scoring model or your profile. It saves nothing to your roles, sends no alerts, and keeps your labels in `data/evals/`.
+It checks with the nightly run after you change your profile, `prompts/triage.md` or the scoring model, after you add marks, and once a month. The result is the Scoring check row under Activity, Is everything working?, with Check now beside it. A mark over 90 days old is dropped and a fresh role asked about in its place. A check saves nothing to your roles and sends no alerts; your marks stay in `data/evals/`. `python3 -m radar.evals run` runs the same check in a terminal.
 
 To check Gus is finding roles at all, keep a list of ones you spot yourself:
 
@@ -171,8 +169,6 @@ Each miss gets a cause: nothing reads the company, its board fell off the watchl
 | Gmail, if connected | Your address and app password, to read matching emails. Nothing is sent or changed |
 | ntfy, if turned on | Your alerts, including role and company names. The topic name is the only protection on the public server |
 | Google Fonts | Your browser's request for the cockpit's fonts |
-
-`radar.evals sample` also copies roles from your Pi to the machine you run it on.
 
 ## Security
 
