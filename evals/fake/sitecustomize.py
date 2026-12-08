@@ -39,6 +39,10 @@ def reply_for(url):
         return HOME_PAGE
     if url == "https://tidewater.example/jobs/platform-pm":  # the employer's ad the made-up web search finds
         return "<h1>Product Manager, Platform</h1><p>San Francisco, CA</p>"
+    if url == "https://marrowgate.example/careers":  # a careers page that names the company's board
+        return '<html><body><a href="https://job-boards.greenhouse.io/marrowgate">Open roles</a></body></html>'
+    if url == "https://boards-api.greenhouse.io/v1/boards/marrowgate/jobs":
+        return {"jobs": [listing(1, "Product Manager, Ledger", "London")]}
     if url == BOARD:
         return {"jobs": [listing(*r) for r in ROLES]}
     for r in ROLES:
