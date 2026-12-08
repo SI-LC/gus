@@ -146,10 +146,12 @@ def resolve(name: str, careers: str = None, as_written: bool = False):
 
 
 def missing() -> dict:
-    """Active companies with no board, each with its careers address if it has one."""
+    """Active companies with no board, each with its careers address if it has one. Not the ones the candidate has said
+    have no board to find."""
     path = DATA / "companies.json"
     companies = read(path)
-    return {n: r.get("careers_url") for n, r in companies.items() if r.get("status") in ("watched", "maybe", "candidate") and not r.get("board")}
+    return {n: r.get("careers_url") for n, r in companies.items()
+            if r.get("status") in ("watched", "maybe", "candidate") and not r.get("board") and not r.get("no_board")}
 
 
 def address_answers(url: str) -> bool:
@@ -216,6 +218,24 @@ def _look(name: str, rec: dict):
     return "guess", hit, broken
 
 
+def look_again(name: str, rec: dict, address: str = None):
+    """Look for one company's board now, because the candidate asked: (kind, hit). Its careers address first, or the address
+    or board link just given, which is "board": Gus never guesses there. Then its name, which is "guess" and waits for a yes.
+    A guess the candidate has already turned down isn't offered again."""
+    careers = address or rec.get("careers_url")
+    if careers and (hit := from_careers(careers)):
+        return "board", hit
+    hit = resolve(name)
+    if hit and f"{hit[0]}:{hit[1]}" in (rec.get("board_guess_rejected") or []):
+        hit = None
+    return "guess", hit
+
+
+def guess_record(hit, today: str) -> dict:
+    ats, slug, n = hit
+    return {"board": f"{ats}:{slug}", "url": BOARD_URL.get(ats, "").format(s=slug), "open_roles": n, "found": today}
+
+
 def auto() -> dict:
     """The full run's board step. A board named by a company's own careers address is added straight away: Gus
     never guesses there. A board found only from the name is kept on the record as `board_guess` for a person to
@@ -243,8 +263,7 @@ def auto() -> dict:
         elif kind == "guess":
             rec["guess_checked"] = today
             if hit:
-                ats, slug, n = hit
-                rec["board_guess"] = {"board": f"{ats}:{slug}", "url": BOARD_URL.get(ats, "").format(s=slug), "open_roles": n, "found": today}
+                rec["board_guess"] = guess_record(hit, today)
                 out["guesses"].append(name)
     path.write_text(json.dumps(companies, indent=2, ensure_ascii=False))
     if out["added"] or out["restored"]:

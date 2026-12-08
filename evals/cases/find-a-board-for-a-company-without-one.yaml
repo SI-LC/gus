@@ -1,0 +1,20 @@
+id: find-a-board-for-a-company-without-one
+requirement: I can see which companies have no job board Gus can read, give Gus a company's careers address and have it look there and then, and say when a company has no board so Gus stops counting it.
+given: scanned
+check:
+  - open Activity
+  - click "Is everything working?"
+  - see "Companies without a job board · 3"
+  - click "Help find them"
+  - see "Marrowgate"
+  - see "Pellwick"
+  - type "https://marrowgate.example/careers" into "Careers address or job board for Marrowgate"
+  - click "Look again"
+  - message says "Watching greenhouse:marrowgate"
+  - not see "Marrowgate"
+  - click "No board to find"
+  - see "You said these have no job board"
+  - open Activity
+  - click "Is everything working?"
+  - see "Companies without a job board · 1"
+judge: Can I tell which companies Gus can't read, what it has already tried for each, and what I can do about one without leaving the list?

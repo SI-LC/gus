@@ -25,7 +25,10 @@ PROFILE = "# Candidate profile\n\n## What I want\n- Made-up target roles\n"
 # A company found with no careers address, whose board Gus guessed from its name: it waits for a person in Companies
 COMPANIES = {"Lanternfield": {"status": "candidate", "added": "2026-11-01",
                               "board_guess": {"board": "greenhouse:lanternfield", "url": "https://job-boards.greenhouse.io/lanternfield",
-                                              "open_roles": 3, "found": "2026-11-01"}}}
+                                              "open_roles": 3, "found": "2026-11-01"}},
+             # Two you watch with no board: one whose careers page names its board, one with no board to find
+             "Marrowgate": {"status": "watched", "added": "2026-11-01", "fit": 7, "product": "Made-up ledger for shipping firms."},
+             "Pellwick": {"status": "watched", "added": "2026-11-01", "fit": 7, "product": "Made-up booking tool for small theatres."}}
 SETTINGS = {"title_include": "product manager\nproduct owner", "location_include": "london\nremote (exactly)",
             "where_groups": "London: london\nRemote: remote, anywhere\nElsewhere: *",
             "role_kinds": "Forward deployed: forward deployed\nProduct: *"}
