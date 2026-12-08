@@ -1,0 +1,25 @@
+id: scoring-check-says-what-it-got-wrong
+requirement: Activity tells me whether Gus still scores roles the way I would, when it last checked and why it will check again. I can run the check now. When it fails it names the roles it got wrong, and Gus carries on scoring.
+given: demo
+check:
+  - open Activity
+  - click "Is everything working?"
+  - see "Scoring check"
+  - see "Passed 12d ago"
+  - see "Your profile changed since then, so Gus checks again with the next Full run"
+  - see "3 marks are over 90 days old"
+  - click "Mark 3 roles"
+  - click "Apply"
+  - click "Maybe"
+  - click "No"
+  - see "All marked"
+  - click "Check now"
+  - progress says "Scoring check finished"
+  - open Activity
+  - click "Is everything working?"
+  - see "1 role you'd apply for would have been skipped"
+  - see "Product Operations Manager"
+  - not see "Your profile changed since then"
+  - open Role Inbox
+  - see "Product Manager, Growth"
+judge: Can I tell in a glance whether to trust the scores, and exactly which roles to look at when I can't?

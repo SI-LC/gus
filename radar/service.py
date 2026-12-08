@@ -209,6 +209,24 @@ def _agent_step(name):
     return go
 
 
+def _check():
+    """Does Gus still score roles the way you would? (radar/evals.py). A check that ran and failed has still done its job:
+    Activity says what it got wrong."""
+    from radar import evals
+    return evals.check()
+
+
+def _check_skip():
+    """Why the full run leaves the scoring check out, or None when it's due."""
+    from radar import evals
+    s = evals.state()
+    if not s["enough"]:
+        return f"Starts once Gus has read {s['need']} roles"
+    if s["marked"] + s["own"] < s["min_marks"]:
+        return "Waiting for your marks"
+    return None if s["due"] else "Nothing has changed since the last check"
+
+
 def steps():
     """The full run, in order. Each step: (label, function, why it's skipped, or None to run it)."""
     cfg, s = load_config(), _schedule_state()
@@ -222,6 +240,7 @@ def steps():
         ("Catch up on your companies", _agent_step("watchlist"), lambda: None if _watchlist_due(cfg, s) else f"Done in the last {every} days"),
         ("Find people", lambda: _run_modules("triage", "people"), lambda: None),
         ("Pick who to contact", _agent_step("moves"), lambda: "Already planned this week" if _moves_this_week() else None),
+        ("Check the scoring", _check, _check_skip),
     ]
 
 
@@ -264,11 +283,11 @@ def full_run():
     return ok and not stop, f"{stop}. {summary}" if stop else summary
 
 
-NAMES = {"run": "Full run", "scan": "Check roles", "sources": "Job sources", "catchup": "Catching up on a missed run", "score": "Scoring", "links": "Finding employers' ads"}
+NAMES = {"run": "Full run", "scan": "Check roles", "sources": "Job sources", "catchup": "Catching up on a missed run", "score": "Scoring", "links": "Finding employers' ads", "check": "Scoring check"}
 
 
 def _run_job(job):
-    return {"run": full_run, "scan": _check_roles, "sources": _sources, "catchup": _catch_up, "score": _score, "links": _links}[job]()
+    return {"run": full_run, "scan": _check_roles, "sources": _sources, "catchup": _catch_up, "score": _score, "links": _links, "check": _check}[job]()
 
 
 def start(job: str) -> bool:
@@ -281,7 +300,17 @@ def start(job: str) -> bool:
     return True
 
 
+def _roles_to_mark():
+    """After each job, and when Gus starts: keep the roles you're asked to mark full and fresh (radar/evals.py)."""
+    try:
+        from radar import evals
+        evals.top_up()
+    except Exception:  # never worth losing a run's result over
+        traceback.print_exc()
+
+
 def worker():
+    _roles_to_mark()
     while True:
         job = _queue.get()
         progress.clear()
@@ -300,6 +329,7 @@ def worker():
             ok, summary = False, f"{e}"
             traceback.print_exc()
         doing.clear()
+        _roles_to_mark()
         with _lock:
             running.pop(job, None)
             last[job] = {"at": datetime.now().isoformat(timespec="seconds"), "ok": ok, "summary": summary,

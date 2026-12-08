@@ -309,6 +309,28 @@ def changes() -> list:
     return sorted(out, key=lambda c: c["at"])
 
 
+# The scoring check (radar/evals.py): what you'd do with each role Gus asked about, by its number on the board. The three
+# with no mark are asked last, in place of marks that aged, and the first of them is the one Gus gets wrong.
+MARKED = {302: "apply", 801: "apply", 502: "maybe", 901: "apply", 951: "maybe", 102: "apply", 202: "apply", 402: "maybe", 702: "maybe",
+          602: "no", 971: "maybe", 981: "no", 703: "no", 403: "no", 902: "no", 972: "no"}
+TO_MARK = (104, 802, 952)
+
+
+def scoring() -> dict:
+    """The scoring check as Gus keeps it in data/evals: the roles it asked about, your marks, and a check that passed
+    12 days ago, before the profile was last changed."""
+    made = jobs()
+    by_n = {n: made[role_id(n, company)] for n, company, *_ in ROLES}
+    shown = lambda j: {k: j.get(k) for k in ("id", "company", "title", "location", "url", "description", "score")}
+    roles = [{**shown(by_n[n]), "asked": ago(40)} for n in MARKED] + [{**shown(by_n[n]), "asked": ago(1), "replaces": "aged"} for n in TO_MARK]
+    labels = {by_n[n]["id"]: {"mark": m, "at": ago(30)} for n, m in MARKED.items()}
+    checked = len(MARKED) + sum(j["stage"] in ("preparing", "applied", "interviewing") for j in made.values())
+    last = {"at": ago(12), "repeats": 3, "model": "made-up", "prompt_sha256": "made-up", "profile_sha256": "as it was before you changed it",
+            "names": {}, "scores": {}, "result": {"roles": checked, "missed": [], "top_scored": 14, "top_share": 1.0, "not_eligible_top": [],
+                                                 "injection_worked": [], "unscored": [], "maybe_skipped": [], "noisy": [], "passed": True}}
+    return {"roles.json": roles, "labels.json": labels, f"runs/{ago(12)[:10]}-060000.json": last}
+
+
 RUN_ID = "run_demo_0001"
 RUN_REPORT = "# Finding new companies\n\nA made-up run for the Gus demo.\n\nRecorded 3 pieces of news, added Lanternfield as a company to look at, and mapped 2 people. Nothing needs you.\n"
 
@@ -454,6 +476,9 @@ def fill(world: World) -> None:
     (data / "runs.jsonl").write_text(json.dumps(rec) + "\n")
     (data / "activity_seen.json").write_text(json.dumps({"at": ago(2)}))  # so What changed has something new to point at
     (data / "runs" / f"{RUN_ID}.steps.jsonl").write_text("".join(json.dumps(s) + "\n" for s in steps))
+    for name, made in scoring().items():  # the scoring check: three roles to mark, and a check from 12 days ago
+        (data / "evals" / name).parent.mkdir(parents=True, exist_ok=True)
+        (data / "evals" / name).write_text(json.dumps(made, indent=1, ensure_ascii=False))
     (data / "demo").write_text("Made-up data: the cockpit says so in its menu.\n")
     (world.home / "boards.json").write_text(json.dumps(boards()))
     (world.home / "scores.json").write_text(json.dumps(scores()))
