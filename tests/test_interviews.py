@@ -107,7 +107,7 @@ class Act(unittest.TestCase):
     def test_notes_survive_when_ai_cant_draft(self):
         for failure, says in ((ai.BudgetReached("Daily AI limit of $1 reached"), "Daily AI limit"), (ai.LoginExpired("x"), "Sign in again"),
                               (RuntimeError("boom"), "Try again")):
-            def fail(*a, **k):
+            def fail(*a, failure=failure, **k):
                 raise failure
             self.says = fail
             out = self.act("debrief", text="Met Sam.")
