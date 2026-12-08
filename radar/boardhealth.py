@@ -59,13 +59,19 @@ def _history(path, history):
     return history or (path.parent / HISTORY.name if path else HISTORY)
 
 
-def without_board(companies: dict) -> tuple:
-    """How many companies Gus follows have no board for it to read, and how many of those the candidate watches."""
+def boardless(companies: dict) -> dict:
+    """The companies Gus follows whose roles nothing reads: no board of their own, and not read some other way."""
     from radar.companies import read_elsewhere
     from radar.matching import load_config
     cfg, rows = load_config(), _watchlist_rows()
-    none = [r for n, r in companies.items() if r.get("status") in ("watched", "maybe", "candidate") and not r.get("board")
-            and not read_elsewhere(n, r, cfg, rows)]  # a company read by a careers-site search or under another name isn't unread
+    return {n: r for n, r in companies.items() if r.get("status") in ("watched", "maybe", "candidate") and not r.get("vetoed")
+            and not r.get("board") and not read_elsewhere(n, r, cfg, rows)}  # a company read by a careers-site search or under another name isn't unread
+
+
+def without_board(companies: dict) -> tuple:
+    """How many companies Gus follows have no board for it to read, and how many of those the candidate watches. One the
+    candidate has said has no board to find (`no_board`) isn't counted: there is nothing left to do about it."""
+    none = [r for r in boardless(companies).values() if not r.get("no_board")]
     return len(none), sum(r.get("status") == "watched" for r in none)
 
 

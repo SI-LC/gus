@@ -16,6 +16,7 @@ from playwright.sync_api import Error, sync_playwright
 
 from evals import demo
 from evals.world import World
+from radar.mcp import PROTOCOL
 
 CASES = Path(__file__).parent / "cases"
 WAIT_MS = 5000
@@ -92,8 +93,11 @@ def claude_tool(page, name, arguments):
     """Turn on "Let Claude make changes" and call one of Gus's tools through /mcp, as Claude in a chat would."""
     base = "/".join(page.url.split("/")[:3])
     page.request.post(f"{base}/api/settings", data={"changes": {"mcp_allow_writes": True}})
-    reply = page.request.post(f"{base}/mcp", data={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                                                     "params": {"name": name, "arguments": arguments}}).json()
+    meta = {"io.modelcontextprotocol/protocolVersion": PROTOCOL, "io.modelcontextprotocol/clientCapabilities": {}}
+    reply = page.request.post(f"{base}/mcp", headers={"MCP-Protocol-Version": PROTOCOL, "Mcp-Method": "tools/call", "Mcp-Name": name},
+                              data={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                    "params": {"name": name, "arguments": arguments, "_meta": meta}}).json()
+    assert "result" in reply, f"{name}: {reply.get('error')}"
     out = json.loads(reply["result"]["content"][0]["text"])
     assert "error" not in out, f"{name}: {out['error']}"
     return out
