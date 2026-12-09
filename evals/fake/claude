@@ -40,6 +40,8 @@ if "## CV\n" in prompt:
                          "edge": ["A made-up strength"]})
 if "Find the employer's own web page" in prompt:
     result = json.dumps({"url": "https://tidewater.example/jobs/platform-pm", "location": "San Francisco, CA"})
+if "## Debrief\n" in prompt:
+    result = json.dumps({"draft": "Made-up check-in." if "Kind: check-in" in prompt else "Made-up thank-you note."})
 if "## Roles (JSON)" in prompt:
     roles = json.loads(prompt[prompt.index("## Roles (JSON)\n") + 16:prompt.index("\n\nFor each role")])
     result = json.dumps([{"id": r["id"], "score": SAID.get(r["title"], [SCORES.get(r["title"], 5)])[0],

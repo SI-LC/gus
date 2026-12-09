@@ -241,6 +241,7 @@
   .acct-head select { min-height: 30px; padding: 4px 8px; }
   .follow { border-top: 1px solid var(--color-line); margin-top: 12px; padding-top: 10px; }
   .follow .actions { margin-top: 8px; }
+  .mv-body textarea.debrief { display: block; width: 100%; margin-top: 8px; font: 14px/1.5 var(--font-sans); }
   .run-of { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }  /* the run a line came from, and its steps when opened */
   .run-steps { flex: 1 0 100%; margin-top: 6px; } .run-steps .tl { padding: 5px 0; } .run-more { margin-top: 8px; }
   .run-report { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--color-line); border-radius: var(--radius-btn); background: var(--color-sunk); font: 13px/1.55 var(--font-sans); color: var(--color-ink); white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -29,7 +29,7 @@ from radar.jobs import NOT_CONFIRMED, location_unconfirmed, role_key, same_compa
 from radar.matching import role_type, where
 from radar.paths import COMPANIES, DATA, JOBS, PROFILE, ROOT, SIGNALS, WATCHLIST
 from radar.schema import JOB_STAGES, OUTCOMES, PERSON_STAGES, SKIP_ABOUT, SKIP_REASON_WAS, SKIP_REASONS
-from radar import changes, evals, firstrun, links, runs, service, settings, sources, usage
+from radar import changes, evals, firstrun, interviews, links, runs, service, settings, sources, usage
 from radar.settings import secret
 from radar.store import locked, read
 
@@ -130,6 +130,7 @@ def state():
         "network": net_summary(),
         "running": list(service.status()["running"]),
         "follow_ups": follow_ups(raw_jobs, people, moves),
+        "after_interviews": interviews.waiting(raw_jobs, read(DATA / "meetings.json", {})),
         "progress": service.status()["progress"],
         "last_runs": service.status()["last"],
         "ai": ai_state(),
@@ -971,6 +972,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ok": bool(job) and links.watch(job)})
         if path == "/api/role-contact":
             return self.send(200, role_contact(body))
+        if path == "/api/interview":
+            return self.send(200, interviews.act(body))
         if path == "/api/company/veto":
             if body.get("name") not in read(COMPANIES, {}):
                 return self.send(200, {"error": "Gus can't find that company any more. Reload the page."})

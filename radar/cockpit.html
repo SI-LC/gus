@@ -203,7 +203,7 @@ function searchLine(view, here) {  // under a filtered screen's title: what it's
   if (!Q) return "";
   const n = { pipeline: S.jobs.filter(j => PIPE.includes(j.stage) && roleHit(j)).length,
     roles: S.jobs.filter(j => ROLE_VIEWS.some(v => inView(j, v)) && roleHit(j)).length,
-    week: S.moves.filter(m => m.week === S.week && moveHit(m)).length + (S.follow_ups || []).filter(upHit).length,
+    week: S.moves.filter(m => m.week === S.week && moveHit(m)).length + (S.follow_ups || []).filter(upHit).length + (S.after_interviews || []).filter(upHit).length,
     accounts: S.accounts.filter(coHit).length };
   const say = { pipeline: c => `${c} in Pipeline`, roles: c => `${c} in Role Inbox`, week: c => `${c} in To do`, accounts: c => `${c} ${c === 1 ? "company" : "companies"}` };
   const also = Object.keys(say).filter(v => v !== view && n[v]).map(v => `<a href="#${v}" onclick="event.preventDefault();searchIn('${v}')">${say[v](n[v])}</a>`).join(", ");
@@ -251,9 +251,12 @@ function closeRole() {
   const id = openRoleId; openRoleId = null; render(true);
   const c = id && document.querySelector(`[data-id="${CSS.escape(id)}"]`); if (c) c.focus();
 }
+const afterOf = j => (S.after_interviews || []).find(r => r.id === j.id);  // the follow-up a role is waiting on after an interview
+const interviewed = r => "Interviewed " + (r.days === 0 ? "today" : r.days === 1 ? "yesterday" : r.days + " days ago");
 function roleHint(j) {  // the one thing worth knowing about a role on the board. flag: it's waiting for you
   if (j.ad_closed && j.stage !== "closed") return { text: "Ad closed", kind: "due", flag: ["shortlisted", "preparing"].includes(j.stage) };
   if (j.readvertised) return { text: "Advertised again " + ago(j.readvertised), kind: "warm", flag: true };
+  if (afterOf(j)) return { text: "Follow up", kind: "warm", flag: true };
   const mt = j.stage === "interviewing" && (S.meetings || []).find(m => m.account === j.company), d = mt && new Date(mt.start);
   if (mt && !isNaN(d)) return { text: d.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), kind: "warm", flag: true };
   if ((S.follow_ups || []).some(r => r.id === j.id && r.contacts.length)) return { text: "Follow up", kind: "warm", flag: true };
@@ -271,7 +274,7 @@ function roleChip(j) {
 }
 function rolePanel(j) {  // everything you do to one role, a click away from its card
   const id = jsq(j.id), since = stageSince(j), nx = NEXT[j.stage], l = (text, onclick) => `<button class="link" onclick="${onclick}">${text}</button>`;
-  const fu = ((S.follow_ups || []).find(r => r.id === j.id) || {}).contacts || [];
+  const fu = ((S.follow_ups || []).find(r => r.id === j.id) || {}).contacts || [], af = afterOf(j);
   const who = peopleAt(j.company).sort((a, b) => !!sentAt(j, b) - !!sentAt(j, a)).slice(0, 8);
   const person = p => { const at = sentAt(j, p), why = (fu.find(c => c.id === p.id) || {}).reason;
     return `<div class="pp"><div><a href="${link(p.url)}" target="_blank" rel="noopener"><b>${esc(p.name)}</b></a> ${distBadge(p)}
@@ -287,10 +290,12 @@ function rolePanel(j) {  // everything you do to one role, a click away from its
       <div class="sub mt-2">${[placeText(j), `${LABEL[j.stage]}${since ? " since " + ago(since) : ""}`].filter(Boolean).join(" · ")}</div>
       ${j.ad_closed || j.readvertised ? `<div class="mt-2">${j.ad_closed ? `<span class="pill due">Ad closed</span>` : ""}${j.readvertised ? `<span class="pill warm">Advertised again ${ago(j.readvertised)}</span>` : ""}</div>` : ""}
       ${j.why ? `<p class="why">${esc(j.why)}</p>` : ""}
+      ${af ? `<div class="here"><b>${interviewed(af)}.</b> ${l(af.draft ? "Open your follow-up" : "Write it up and say thanks", `showUp(${jsq(af.id)})`)}</div>` : ""}
       ${roleFlags(j)}${alsoIn(S.jobs.filter(o => o.id !== j.id && j.co && j.tk && o.co === j.co && o.tk === j.tk && o.stage !== "closed" && !o.ad_closed))}${sameAdvert(j)}
       <div class="actions">${nx ? `<button class="primary" onclick="setStage(${id}, '${nx[0]}')">${nx[1]}</button>` : ""}
         <select onchange="if (this.value) setStage(${id}, this.value)" aria-label="Move to another stage"><option value="">Move to…</option>
-          ${[...PIPE, "skipped"].filter(st => st !== j.stage).map(st => `<option value="${st}">${LABEL[st] || "Skipped"}</option>`).join("")}</select></div>
+          ${[...PIPE, "skipped"].filter(st => st !== j.stage).map(st => `<option value="${st}">${LABEL[st] || "Skipped"}</option>`).join("")}</select>
+        ${j.stage === "interviewing" && !af ? `<button title="Gus asks how it went, then drafts a thank-you for you to send" onclick="hadInterview(${id})">I had an interview</button>` : ""}</div>
       <div class="actions"><button onclick="roleDetails(${id})">${j.source === "manual" ? "Details" : "Description"}</button>${adLink(j)}${j.folder
         ? (/^https?:\/\//i.test(j.folder) ? `<a class="link" href="${link(j.folder)}" target="_blank" rel="noopener">Open folder</a>` : l("Copy folder path", `copyPath(${jsq(j.folder)})`)) + l("Change folder", `setFolder(${id}, ${jsq(j.folder)})`)
         : l("Add folder", `setFolder(${id}, '')`)}${scoreAgainButton(j)}${findAdButton(j)}</div>
@@ -343,11 +348,45 @@ async function copyPath(path) {
 }
 let openUp;  // the follow-up shown open: undefined until you choose, when it's the first
 function toggleUp(id) { openUp = openUp === id ? null : id; render(true); }
+const upNotes = {};  // what you've typed about an interview and not yet saved, so a redraw doesn't lose it
+let upBusy = "";  // the interview Gus is writing a draft for
+function showUp(id) { openRoleId = null; todoView = "ups"; openUp = id; if (location.hash === "#week") render(true); else location.hash = "week"; }
+async function hadInterview(id) { if (await post("/api/interview", { id, action: "had" })) { await load(); showUp(id); } }
+async function upAct(id, key, action, said) {
+  const text = action === "debrief" ? (upNotes[key] ?? (afterOf({ id }) || {}).debrief ?? "") : undefined;
+  if (action === "debrief" || action === "draft") { upBusy = key; render(true); }
+  const d = await post("/api/interview", { id, key, action, text });
+  upBusy = "";
+  if (d && action === "debrief") delete upNotes[key];
+  if (d) toast(d.no_draft || said);
+  await load(); render(true);
+}
+function afterInterview(r, open) {  // one interview: your notes first, then the draft Gus writes from them
+  const id = jsq(r.id), key = jsq(r.key), k = "up" + r.key.replace(/[^a-z0-9]/gi, ""), nudge = r.phase === "nudge", busy = upBusy === r.key;
+  const what = nudge ? "check-in" : "thank-you", on = new Date(r.at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  const because = r.draft ? `<b>${nudge ? "Check-in" : "Thank-you"} ready</b> · ${interviewed(r).toLowerCase()}`
+    : nudge ? `<b>No word for ${r.days} days</b> · interviewed ${on}` : `<b>${interviewed(r)}</b> · write it up while it's fresh`;
+  const notes = (rows, label) => `<label for="${k}n"><b>${label}</b></label>
+    <textarea id="${k}n" class="debrief" rows="${rows}" placeholder="Who you met. What they asked. What went well, and what didn't. What they said happens next." oninput="upNotes[${key}] = this.value">${esc(upNotes[r.key] ?? r.debrief)}</textarea>`;
+  const stop = `<button class="link" onclick="upAct(${id}, ${key}, 'done', 'Done')">${nudge ? "I've heard back" : "No follow-up needed"}</button>`;
+  const body = busy ? `<p class="sub">Gus is writing your ${what}…</p>`
+    : r.draft ? `<div class="msg" id="${k}">${esc(r.draft)}</div>
+      <div class="actions"><button class="primary" onclick="copyText('${k}')">Copy draft</button>
+        <button title="You've sent it yourself: Gus never sends anything" onclick="upAct(${id}, ${key}, 'sent', 'Marked as sent')">Sent</button>${stop}</div>
+      <details class="add-event keep"${upNotes[r.key] != null ? " open" : ""}><summary>Your notes</summary>${notes(5, "How did it go?")}
+        <div class="actions"><button onclick="upAct(${id}, ${key}, 'debrief', 'Draft written again')">Save and write it again</button></div></details>`
+    : `${notes(5, "How did it go?")}
+      <div class="actions"><button class="primary" onclick="upAct(${id}, ${key}, 'debrief', 'Draft ready')">Save and draft a ${what}</button>${stop}</div>`;
+  return `<article class="mv${open ? " open" : ""}">
+    <button class="mv-row" onclick="toggleUp(${id})" aria-expanded="${open}"><span class="mv-who"><b>${esc(r.title)}</b> <span>${esc(r.company)}</span></span>
+      <span class="mv-because">${because}</span><span class="mv-tog">${open ? "Close" : "Open"}</span></button>
+    ${open ? `<div class="mv-body">${body}</div>` : ""}</article>`;
+}
 function followUpsBlock() {
-  const rows = (S.follow_ups || []).filter(upHit);
-  if (!rows.length) return Q ? "" : `<div class="empty">No application needs a follow-up right now.</div>`;
-  const shown = openUp === undefined ? rows[0].id : openUp;
-  return rows.map(r => { const open = r.id === shown, n = r.contacts.length;
+  const after = (S.after_interviews || []).filter(upHit), rows = (S.follow_ups || []).filter(upHit);
+  if (!rows.length && !after.length) return Q ? "" : `<div class="empty">No application needs a follow-up right now.</div>`;
+  const shown = openUp === undefined ? (after[0] || rows[0]).id : openUp;
+  return after.map(r => afterInterview(r, r.id === shown)).join("") + rows.map(r => { const open = r.id === shown, n = r.contacts.length;
     return `<article class="mv${open ? " open" : ""}">
     <button class="mv-row" onclick="toggleUp(${jsq(r.id)})" aria-expanded="${open}"><span class="mv-who"><b>${esc(r.title)}</b> <span>${esc(r.company)}</span></span>
       <span class="mv-because">Applied ${r.days == null ? "recently" : r.days === 0 ? "today" : r.days === 1 ? "yesterday" : r.days + " days ago"} · ${n ? `<b>${n} ${n === 1 ? "person" : "people"} to try</b>` : "no one found there yet"}</span>
@@ -725,7 +764,7 @@ const V = {
   week() {
     const f = S.funnel, wk = S.week;
     const mine = S.moves.filter(m => m.week === wk && moveHit(m));
-    const todo = mine.filter(m => m.status === "todo"), done = mine.filter(m => m.status !== "todo"), ups = (S.follow_ups || []).filter(upHit).length;
+    const todo = mine.filter(m => m.status === "todo"), done = mine.filter(m => m.status !== "todo"), ups = (S.follow_ups || []).filter(upHit).length + (S.after_interviews || []).filter(upHit).length;
     const planned = new Set(mine.map(m => m.account));
     const firing = S.accounts.filter(a => ["A", "B"].includes(a.tier) && a.fresh && !planned.has(a.name) && coHit(a))
       .sort((a, b) => a.tier.localeCompare(b.tier) || b.fresh - a.fresh).slice(0, 8);
@@ -1476,6 +1515,7 @@ function render(force) {
   drawTicker();
   if (!force && v === "settings" && document.activeElement && $("main").contains(document.activeElement)) return;
   if (!force && document.querySelector("#main details.keep[open], #main dialog[open]")) return;  // a form you've opened: a refresh would close it and wipe what you typed
+  if (!force && document.activeElement && document.activeElement.matches("#main textarea.debrief")) return;  // notes on an interview, half typed
   if (!force && dragId) { dragHeld = true; return; }  // a role in mid-drag: a redraw would drop it
   document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
   $("n-week").textContent = S.moves.filter(m => m.week === S.week && m.status === "todo").length || "";

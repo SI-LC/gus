@@ -227,6 +227,7 @@ FEEDS = [("Made-up Funding Wire", "https://example.com/feeds/funding.xml", "sign
 MEETINGS = [
     ("Harborlight", 2, 14, "Interview: Senior Product Manager, Platform", "Second round, with the VP Product", "Harborlight recruiting"),
     ("Kestrelworks", 5, 10, "Interview: Staff Product Manager, Agents", "Product case study", "Jonas Reed"),
+    ("Kestrelworks", -1, 10, "Interview: Staff Product Manager, Agents", "First round, with the hiring manager", "Jonas Reed"),  # yesterday: waiting under Follow-ups
 ]
 
 
