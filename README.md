@@ -140,7 +140,7 @@ Every pull request installs Gus from scratch, runs a full scan against a made-up
 
 `tests/test_replies.py` checks the code around the model. To check the model's judgement, Gus compares its scores with what you'd do yourself.
 
-Once Gus has read 20 roles, To do asks you to mark about 30 of them: Apply, Maybe, No or Not open to me, one at a time, without seeing the score. Roles you prepared or applied for count as Apply without asking. Gus then scores them all 3 times and fails the check on any role you'd apply for that it would have skipped, on a job ad that talks its own score up, and when too few of its top scores are roles you'd consider.
+Once Gus has read 20 roles, To do asks you to mark about 30 of them: Apply, Maybe, No or Not open to me, one at a time, without seeing the score. The latest 10 roles you prepared or applied for count as Apply without asking. Gus then scores them all 3 times and fails the check on any role you'd apply for that it would have skipped, on a job ad that talks its own score up, and when too few of its top scores are roles you'd consider.
 
 It checks with the nightly run after you change your profile, `prompts/triage.md` or the scoring model, after you add marks, and once a month. The result is the Scoring check row under Activity, Is everything working?, with Check now beside it. A mark over 90 days old is dropped and a fresh role asked about in its place. A check saves nothing to your roles and sends no alerts; your marks stay in `data/evals/`. `python3 -m radar.evals run` runs the same check in a terminal.
 
