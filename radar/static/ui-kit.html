@@ -27,6 +27,7 @@
   .kit-banner { padding-right: 16px; border-top: 1px solid var(--color-line); border-right: 1px solid var(--color-line); }
   .kit-board { grid-template-columns: repeat(2, minmax(180px, 260px)); }
   .kit-gap { margin-top: 12px; }
+  .kit-nav { position: static; height: auto; max-width: 240px; padding: 8px; border: 1px solid var(--color-line); }
 </style>
 </head>
 <body>
@@ -297,6 +298,18 @@
     <div class="sub mark-keys">Or press A, M, N or L.</div>
   </article>
   <p class="kit-use sub kit-gap"><code>.mark</code> asks one question about one role: what would you do with it? It never shows Gus's score or reason, and no answer is the primary button, because any of them is a right answer. <code>.mark-top</code> says how far through you are and how to stop; <code>.mark-bar</code> draws it.</p>
+
+  <div class="section">Menu</div>
+  <nav class="kit-nav">
+    <a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6H3zM3 13h6l1 2h4l1-2h6"/></svg><span class="lb">Role Inbox</span> <span class="n">15</span></a>
+    <a href="#" class="on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v5h-4z"/></svg><span class="lb">Pipeline</span> <span class="n">16</span></a>
+    <a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V4M16 20v-7M22 20H2"/></svg><span class="lb">Activity</span></a>
+  </nav>
+  <p class="kit-use sub kit-gap">Every screen in the menu has an icon, its name and, where something is waiting, a count. The name always shows unless you fold the menu away. The screen you're on is brighter and marked in the accent colour.</p>
+
+  <div class="section">Last checked</div>
+  <p class="tick-rest" style="justify-content: flex-start"><span class="live">Checked 2h ago</span><span class="stale">Checked 3 days ago</span></p>
+  <p class="kit-use sub kit-gap"><code>.live</code> is a dot with a slow ripple: Gus has checked recently. <code>.stale</code> is a still red dot: it hasn't, and the button beside it puts that right.</p>
 
   <div class="section">Empty state</div>
   <div class="empty">You're up to date. New roles appear here as Gus finds them.</div>
