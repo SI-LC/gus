@@ -32,6 +32,8 @@ RUNS = EVALS / "runs"
 PROFILE = ROOT / "profile" / "profile.md"
 
 SAMPLE = 40  # roles in a check: the ones that count by themselves, then roles for you to mark
+OWN_MOST = 10  # of the roles that count by themselves, the latest this many: the rest of a check is roles you mark
+ASKED = SAMPLE - OWN_MOST  # roles you're asked to mark, however many you've applied for
 MIN_ROLES = 20  # scored roles Gus must have before it asks for marks: fewer, and a check says little
 MIN_MARKS = 10  # marks a check needs before it means anything
 MARK_DAYS = 90  # a mark older than this is dropped, and a fresh role asked about in its place
@@ -74,9 +76,16 @@ def scorable(j: dict) -> bool:
     return bool(j.get("description")) and j.get("score") is not None
 
 
+def moved_on(j: dict) -> bool:
+    return j.get("stage") in COUNTS_AS_APPLY and scorable(j)
+
+
 def own(jobs: dict) -> list[dict]:
-    """Roles you moved to preparing or beyond: they count as "apply" for as long as they stay there."""
-    return [j for j in jobs.values() if j.get("stage") in COUNTS_AS_APPLY and scorable(j)]
+    """The latest roles you moved to preparing or beyond: they count as "apply" for as long as they stay there. Only
+    the latest few, so that most of a check is roles you marked without seeing a score, low scores among them: a check
+    made only of roles you chose could never find a good role that Gus skipped."""
+    when = lambda j: max([h.get("at") or "" for h in j.get("history") or []] + [j.get("first_seen") or ""])
+    return sorted((j for j in jobs.values() if moved_on(j)), key=when, reverse=True)[:OWN_MOST]
 
 
 def choose(jobs: dict, n: int = SAMPLE, seed: int = 1) -> list[dict]:
@@ -103,12 +112,12 @@ def top_up(jobs: dict | None = None) -> bool:
     jobs = read(JOBS, {}) if jobs is None else jobs
     if sum(scorable(j) for j in jobs.values()) < MIN_ROLES:
         return False
-    had, mine, counted = read(ROLES, []), marks(), {j["id"] for j in own(jobs)}
+    had, mine, counted = read(ROLES, []), marks(), {i for i, j in jobs.items() if moved_on(j)}
     stays = lambda r: r["id"] not in counted and (not aged(mine[r["id"]]) if r["id"] in mine else bool(r.get("asked")))
     keep = [r for r in had if stays(r)]
     old = sum(r["id"] in mine and aged(mine[r["id"]]) for r in had)
     pool = {i: j for i, j in jobs.items() if i not in mine and i not in {r["id"] for r in keep}}
-    fresh = choose(pool, SAMPLE - len(counted) - len(keep))
+    fresh = choose(pool, ASKED - len(keep))
     for n, r in enumerate(fresh):
         r["asked"] = now()
         if n < old:
@@ -126,6 +135,12 @@ def answer_key(jobs: dict) -> tuple[list[dict], dict]:
     asked = [r for r in read(ROLES, []) if r["id"] in mine and not aged(mine[r["id"]]) and r["id"] not in {j["id"] for j in counted}]
     roles = [{k: j.get(k) for k in SHOWN} for j in counted] + asked
     return roles, {**{r["id"]: mine[r["id"]]["mark"] for r in asked}, **{j["id"]: "apply" for j in counted}}
+
+
+def marked(jobs: dict) -> int:
+    """How many of your own marks a check would use. The roles that count by themselves aren't marks: a check needs
+    MIN_MARKS of yours before it runs."""
+    return len(answer_key(jobs)[1]) - len(own(jobs))
 
 
 def waiting() -> list[dict]:
@@ -162,8 +177,7 @@ def due(jobs: dict | None = None) -> str | None:
     """Why a check should run with the next Full run: "first", "profile", "prompt", "model", "marks" or "month". None
     when nothing has changed, or when there are too few marks to check against."""
     jobs = read(JOBS, {}) if jobs is None else jobs
-    key = answer_key(jobs)[1]
-    if len(key) < MIN_MARKS:
+    if marked(jobs) < MIN_MARKS:
         return None
     was = last()
     if not was or not was.get("at"):
@@ -181,11 +195,10 @@ def state(jobs: dict | None = None) -> dict:
     """What the cockpit shows: whether there's enough to check, what's left to mark, and what the last check found."""
     jobs = read(JOBS, {}) if jobs is None else jobs
     todo, was = waiting(), last()
-    key = answer_key(jobs)[1]
     counted = len(own(jobs))
     name = lambda i: " @ ".join(str(x) for x in (was["names"].get(i.replace(":injected", "")) or [i]))
     return {"enough": sum(scorable(j) for j in jobs.values()) >= MIN_ROLES, "need": MIN_ROLES, "to_mark": len(todo),
-            "asked": len(read(ROLES, [])), "own": counted, "marked": len(key) - counted, "min_marks": MIN_MARKS,
+            "asked": len(read(ROLES, [])), "own": counted, "marked": marked(jobs), "min_marks": MIN_MARKS,
             "aged": sum(r.get("replaces") == "aged" for r in todo), "mark_days": MARK_DAYS, "due": due(jobs),
             "last": was and {"at": was.get("at"), "passed": was["result"]["passed"], "roles": was["result"]["roles"],
                              "top_share": was["result"]["top_share"], "top_scored": was["result"]["top_scored"],
@@ -297,8 +310,8 @@ def check(repeats: int = REPEATS, quiet: bool = True) -> tuple[bool, str]:
     failed is still a check that ran."""
     jobs = read(JOBS, {})
     roles, key = answer_key(jobs)
-    if len(key) < MIN_MARKS:
-        return False, f"Needs {MIN_MARKS} marks first, and has {len(key)}"
+    if marked(jobs) < MIN_MARKS:
+        return False, f"Needs {MIN_MARKS} of your marks first, and has {marked(jobs)}"
     stamp = now()
     cases = roles + with_injections(roles, key)
     try:

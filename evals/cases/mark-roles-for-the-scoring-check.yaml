@@ -7,7 +7,7 @@ check:
   - click "Mark roles"
   - see "17 of 19"
   - see "Product Operations Manager"
-  - see "7 roles you prepared or applied for already count as Apply"
+  - see "The latest 7 roles you prepared or applied for already count as Apply"
   - not see "A company you favour, but an operations role."
   - click "Apply"
   - see "18 of 19"
