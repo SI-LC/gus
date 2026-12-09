@@ -222,7 +222,7 @@ def _check_skip():
     s = evals.state()
     if not s["enough"]:
         return f"Starts once Gus has read {s['need']} roles"
-    if s["marked"] + s["own"] < s["min_marks"]:
+    if s["marked"] < s["min_marks"]:
         return "Waiting for your marks"
     return None if s["due"] else "Nothing has changed since the last check"
 

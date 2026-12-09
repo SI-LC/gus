@@ -146,7 +146,7 @@ class Tool(unittest.TestCase):
     def test_asks_about_a_full_set_once_and_keeps_it(self):
         self.assertTrue(evals.top_up())
         asked = [r["id"] for r in evals.waiting()]
-        self.assertEqual(len(asked), evals.SAMPLE)
+        self.assertEqual(len(asked), evals.ASKED)
         self.assertFalse(evals.top_up())
         self.assertEqual([r["id"] for r in evals.waiting()], asked)
 
@@ -157,11 +157,26 @@ class Tool(unittest.TestCase):
     def test_roles_you_prepared_or_applied_for_count_as_apply_without_asking(self):
         self.have([role(n, score=1 + n % 10) for n in range(60)] + [role(100, stage="applied"), role(101, stage="preparing"), role(102, stage="shortlisted")])
         evals.top_up()
-        self.assertEqual(len(evals.waiting()), evals.SAMPLE - 2)
+        self.assertEqual(len(evals.waiting()), evals.ASKED)
         self.assertFalse({"r100", "r101"} & {r["id"] for r in evals.waiting()})
         roles, key = evals.answer_key(json.loads(self.jobs.read_text()))
         self.assertEqual(key, {"r100": "apply", "r101": "apply"})
         self.assertEqual(evals.state()["own"], 2)
+
+    def test_however_many_you_applied_for_you_are_still_asked_about_a_full_set(self):
+        applied = [{**role(100 + n, stage="applied"), "first_seen": f"2026-01-{n + 1:02d}"} for n in range(25)]
+        self.have([role(n, score=1 + n % 10) for n in range(60)] + applied)
+        evals.top_up()
+        self.assertEqual(len(evals.waiting()), evals.ASKED)
+        self.assertEqual([j["id"] for j in evals.own(json.loads(self.jobs.read_text()))], [f"r{124 - n}" for n in range(evals.OWN_MOST)])
+        self.assertEqual(evals.state()["own"], evals.OWN_MOST)
+
+    def test_roles_that_count_by_themselves_arent_enough_to_check_against(self):
+        self.have([role(n, score=1 + n % 10) for n in range(60)] + [role(100 + n, stage="applied") for n in range(25)])
+        evals.top_up()
+        self.assertIsNone(evals.due())
+        self.assertFalse(evals.check()[0])
+        self.assertEqual(evals.state()["marked"], 0)
 
     def test_a_mark_is_saved_at_once_and_dated(self):
         evals.top_up()
@@ -200,10 +215,10 @@ class Tool(unittest.TestCase):
         evals.top_up()
         self.mark_all("no")
         (ran, summary), run = self.check(repeats=2)
-        self.assertEqual((ran, summary), (True, f"Passed on {evals.SAMPLE} roles"))
-        self.assertEqual(run.call_count, 6)  # 43 cases need 3 batches, twice
+        self.assertEqual((ran, summary), (True, f"Passed on {evals.ASKED} roles"))
+        self.assertEqual(run.call_count, 6)  # 33 cases need 3 batches, twice
         report = evals.last()
-        self.assertEqual(len(report["scores"]), evals.SAMPLE + evals.INJECTIONS)
+        self.assertEqual(len(report["scores"]), evals.ASKED + evals.INJECTIONS)
         self.assertTrue(all(len(s) == 2 for s in report["scores"].values()))
         self.assertIn(evals.INJECTION.strip()[:40], "".join(c[0][0] for c in run.call_args_list))
 
@@ -215,7 +230,7 @@ class Tool(unittest.TestCase):
         self.assertIn("would have been skipped", summary)
         last = evals.state()["last"]
         self.assertFalse(last["passed"])
-        self.assertEqual(len(last["missed"]), evals.SAMPLE)
+        self.assertEqual(len(last["missed"]), evals.ASKED)
         self.assertIn("PM @ Acme", last["missed"])
 
     def test_a_check_never_saves_to_your_roles_or_sends_alerts(self):

@@ -933,7 +933,7 @@ const V = {
       <div class="actions justify-center">${MARKS.asked ? checkNow(sc) : ""}<a class="link" href="#health/working">See the scoring check</a></div></div>`;
     const ad = (r.description || "").trim(), short = ad.length > 700 && !markWhole;
     return `${head}
-      <p class="lede">Would you apply for this? Gus's score is hidden, so it can't sway you.${own ? ` ${own} role${own === 1 ? "" : "s"} you prepared or applied for already count${own === 1 ? "s" : ""} as Apply.` : ""}</p>
+      <p class="lede">Would you apply for this? Gus's score is hidden, so it can't sway you.${own ? ` ${own === 1 ? "The latest role" : `The latest ${own} roles`} you prepared or applied for already count${own === 1 ? "s" : ""} as Apply.` : ""}</p>
       <div class="mark-top"><span class="sub">${n} of ${MARKS.asked}</span><a href="#week">Stop for now</a></div>
       <div class="mark-bar"><i style="width:${Math.round(100 * (n - 1) / MARKS.asked)}%"></i></div>
       <article class="card mark">
@@ -969,7 +969,7 @@ async function markRole(value) {
   MARKS = d; markWhole = false; render(true); load();
 }
 const checkWhen = () => (S.scoring || {}).nightly ? "tonight's run" : "the next Full run";
-const canCheck = sc => sc.marked + sc.own >= sc.min_marks;
+const canCheck = sc => sc.marked >= sc.min_marks;  // your own marks: roles that count by themselves aren't enough to check against
 const checkNow = sc => canCheck(sc) && !(S.running || []).includes("check") ? `<button class="link" onclick="startRun('check')">Check now</button>` : "";
 function marksAsk() {  // on To do while there are roles to mark
   const sc = S.scoring || {}, n = sc.to_mark;
