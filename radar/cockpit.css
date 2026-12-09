@@ -61,22 +61,21 @@
   .brand { font: 800 26px/1 var(--font-sans); letter-spacing: -.06em; padding: 0 10px 26px; }
   .brand b { color: var(--color-accent); }
   .brand small { display: block; font: 11px var(--font-mono); letter-spacing: 0; color: var(--color-muted); margin-top: 8px; font-weight: 400; }
-  nav a { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; min-height: 44px; padding: 0 10px; text-decoration: none;
+  nav a { display: grid; grid-template-columns: 18px 1fr auto; column-gap: 12px; align-items: center; min-height: 44px; padding: 0 10px; text-decoration: none;
           color: var(--color-muted); font: 500 14px var(--font-sans); }
-  nav a::before { content: ""; width: 6px; height: 6px; }
   nav a:hover { color: var(--color-ink); }
   nav a.on { color: var(--color-ink); font-weight: 600; background: var(--color-surface); }
-  nav a.on::before { background: var(--color-accent); }
+  nav a.on { box-shadow: inset 2px 0 var(--color-accent); }
   nav a .n { font: 12px var(--font-mono); color: var(--color-accent); }
-  nav .ic { display: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  nav .ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .nav-toggle { margin: auto 0 0; background: transparent; box-shadow: none; border-color: var(--color-line); color: var(--color-muted); min-height: 32px; padding: 4px; }
   .nav-toggle:hover { background: transparent; color: var(--color-ink); border-color: var(--color-ink); }
   @media (min-width: 761px) {
     .app.slim { grid-template-columns: 64px minmax(0, 1fr); }
     .slim nav { padding: 22px 8px; }
     .slim .brand { padding: 0 0 26px; text-align: center; } .slim .brand small, .slim .brand .us { display: none; }
-    .slim nav a { display: flex; justify-content: center; position: relative; padding: 0; } .slim nav a::before, .slim nav a .lb { display: none; }
-    .slim nav .ic { display: block; } .slim nav a .n { position: absolute; top: 4px; right: 4px; font-size: 10px; }
+    .slim nav a { display: flex; justify-content: center; position: relative; padding: 0; } .slim nav a .lb { display: none; }
+    .slim nav .ic { width: 20px; height: 20px; } .slim nav a .n { position: absolute; top: 4px; right: 4px; font-size: 10px; }
   }
   .theme { display: flex; max-width: 280px; border: 1px solid var(--color-line); border-radius: var(--radius-edge); }
   .theme button { flex: 1; border: 0; border-radius: 0; background: transparent; box-shadow: none; min-height: 36px; padding: 4px; color: var(--color-muted); }
@@ -123,9 +122,10 @@
   .scan-now { min-height: 30px; padding: 3px 14px; font: 600 13px var(--font-sans); flex: none; box-shadow: none; }
   .scan-now.first { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
   .scan-now.first:hover { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-ground); }
-  .live { color: var(--color-ink); } .live::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; vertical-align: 1px; background: var(--color-accent); animation: pulse 2s infinite; }
-  .stale { color: var(--color-bad); } .stale::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; vertical-align: 1px; background: var(--color-bad); }
+  .live { color: var(--color-ink); } .live::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 9px; background: var(--color-accent); animation: ripple 2.4s ease-out infinite; }
+  .stale { color: var(--color-bad); } .stale::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 9px; background: var(--color-bad); }
   @keyframes pulse { 50% { opacity: .25; } }
+  @keyframes ripple { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
   @media (prefers-reduced-motion: reduce) { .live::before { animation: none; } }
 
   main { padding: 40px 32px 96px; max-width: 1080px; width: 100%; }
@@ -243,7 +243,7 @@
   .follow .actions { margin-top: 8px; }
   .mv-body textarea.debrief { display: block; width: 100%; margin-top: 8px; font: 14px/1.5 var(--font-sans); }
   .run-of { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }  /* the run a line came from, and its steps when opened */
-  .run-steps { flex: 1 0 100%; margin-top: 6px; } .run-steps .tl { padding: 5px 0; } .run-more { margin-top: 8px; }
+  .run-steps { flex: 1 0 100%; margin-top: 6px; } .run-steps .tl { padding: 5px 0; } .sub.run-more { margin-top: 8px; }
   .run-report { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--color-line); border-radius: var(--radius-btn); background: var(--color-sunk); font: 13px/1.55 var(--font-sans); color: var(--color-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
   .why-contact { margin-top: 4px; }
 
@@ -385,8 +385,7 @@
           padding: 0 0 env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--color-line); overflow-x: auto; }
     .brand, .nav-toggle { display: none; }
     nav a { display: flex; flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 2px; font-size: 11px; min-height: 52px; padding: 6px 4px; }
-    nav a::before { display: none; }
-    nav a.on { background: transparent; color: var(--color-accent); }
+    nav a.on { background: transparent; color: var(--color-accent); box-shadow: none; }
     .ticker, .progress { padding: 10px 16px; } .banner { padding: 10px 16px 10px 13px; }
     .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }  /* above the menu along the bottom, which it would otherwise cover */
     main { padding: 24px 16px 110px; }
