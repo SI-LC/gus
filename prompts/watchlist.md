@@ -19,7 +19,8 @@ re-reads the whole run, so one search or edit per company is what makes a run lo
 - `python3 -m radar.companies set '{"<Company>": {"fit": 8, "fit_why": "...", "status": "watched"}, "<Company>": {...}}'`:
   add companies and change fields, several companies in one call. A new one starts as a candidate, a value of `null`
   clears a field, and `previous_fit` is kept for you when `fit` changes. It answers `added`, `saved` or why not for each.
-  It won't touch a company the candidate removed, or change a favourite's or a locked tier's status and tier.
+  It won't touch a company the candidate removed, change a favourite's or a locked tier's status and tier, or change
+  the status of one the candidate added themselves.
 Work in batches: research about five companies, then save all five in one `set`.
 
 ## 1. Find new candidates
@@ -82,9 +83,11 @@ Then by score:
 - **A low score never stops a board being read.** A company that already has a line in `watchlist.csv` keeps it, and its
   `board`, at any score, as maybe or rejected too: the score decides its tier and whether Gus plans moves there, not whether
   the candidate sees its roles. Only the candidate removes a board, by removing the company (`vetoed`).
-- **The candidate's own choices are never dropped.** An account with `favourite: true` or `tier_locked: true` stays `watched` and
-  keeps its line in `watchlist.csv` whatever it scores: the candidate chose it, and a low score today says nothing about the
-  role it posts tomorrow. Record `fit` and `fit_why` as usual, and list it in the report as "kept, scored <n>".
+- **The candidate's own choices are never dropped.** An account with `favourite: true` or `tier_locked: true`, or one the
+  candidate added themselves (`source: "manual"`), stays `watched` and keeps its line in `watchlist.csv` whatever it scores:
+  the candidate chose it, and a low score today says nothing about the role it posts tomorrow. Record `fit` and `fit_why`
+  as usual, and list it in the report as "kept, scored <n>". One added by hand still takes its `tier` from its score (C
+  under 7), so Gus plans moves there only when it fits.
 
 ## 3b. Tier, events and people (A and B accounts)
 - Set `tier` on every watched or maybe account: **A** = fit 8+ and you'd move for it, **B** = fit 7,

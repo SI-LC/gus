@@ -214,7 +214,7 @@ def show(names: list[str]) -> dict:
 def set_many(updates: dict) -> dict:
     """Add companies and change fields on several records at once. A value of null clears a field. Answers {name: "added",
     "saved" or why not}. The candidate's own choices stay as they are: a removed company is never touched, a favourite
-    or a locked tier keeps its status and tier, and the fields in YOURS can't be set."""
+    or a locked tier keeps its status and tier, one they added by hand keeps its status, and the fields in YOURS can't be set."""
     from radar.schema import check_record
     out = {}
     with locked(COMPANIES) as c:
@@ -230,7 +230,7 @@ def set_many(updates: dict) -> dict:
             kept = [k for k in fields if k in YOURS]
             if rec.get("tier_locked") and "tier" in fields and fields["tier"] != rec.get("tier"):
                 kept.append("tier")
-            if (rec.get("favourite") or rec.get("tier_locked")) and fields.get("status", "watched") != "watched":
+            if (rec.get("favourite") or rec.get("tier_locked") or rec.get("source") == "manual") and fields.get("status", "watched") != "watched":  # theirs: the score sets its tier, not whether it's followed
                 kept.append("status")
             before = rec.get("fit")
             for k, v in fields.items():
