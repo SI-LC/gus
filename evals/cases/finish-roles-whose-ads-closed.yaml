@@ -1,0 +1,21 @@
+id: finish-roles-whose-ads-closed
+requirement: From Pipeline I can move every role whose ad has closed to Finished in one go, after Gus has shown me which roles it will move.
+given: scanned with pipeline roles whose ads have closed
+check:
+  - open Pipeline
+  - see "Product Manager, Billing"
+  - see "Product Manager, Partnerships"
+  - click "Finish 2 closed ads"
+  - see "These 2 ads have closed"
+  - see "Nothing has moved yet"
+  - click "Cancel"
+  - not see "These 2 ads have closed"
+  - click "Finish 2 closed ads"
+  - click "Move 2 to Finished"
+  - message says "Moved 2 to Finished"
+  - not see "Finish 2 closed ads"
+  - see "Product Manager, Billing"
+  - reload
+  - not see "closed ads"
+  - see "Product Manager, Partnerships"
+judge: Before anything moves, can I tell exactly which roles will go to Finished and what stage each is at now? And is it clear the button acts on the roles on this screen and nowhere else?

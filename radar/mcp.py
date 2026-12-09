@@ -166,6 +166,27 @@ def create_role(a):
     return result(server.add_job(body), "role")
 
 
+def update_roles(a):
+    """Every role being pursued whose ad has closed, to closed. Without role_ids it only says which: nothing changes."""
+    store = read(JOBS, {})
+    waiting = sorted(server.ads_closed(store), key=lambda j: (j.get("company") or "", j.get("title") or ""))
+    brief = lambda j: {"role_id": j["id"], "company": j.get("company"), "title": j.get("title"), "stage": j.get("stage"), "ad_closed": j.get("ad_closed")}
+    ids = a.get("role_ids")
+    if not ids:
+        return {"ok": True, "changed": False, "would_move": [brief(j) for j in waiting],
+                "next": "Nothing has moved. Show the user these roles, each with its stage: an applied or interviewing role can still be live after "
+                        "its ad comes down. When they say yes, call again with role_ids set to the ones they agreed to." if waiting
+                        else "No role the user is pursuing has a closed ad, so there is nothing to move."}
+    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+        return {"error": "role_ids must be a list of role ids, from this tool's would_move"}
+    can = {j["id"] for j in waiting}
+    if wrong_ids := [i for i in ids if i not in can]:
+        return {"error": f"Not moved: {', '.join(wrong_ids[:5])} {'is' if len(wrong_ids) == 1 else 'are'} not in would_move, the roles being pursued whose ads have "
+                         "closed. Nothing has changed. Call again without role_ids to see the list as it is now."}
+    out = server.finish_closed({"ids": ids}, actor="claude", why=" ".join(str(a["reason"]).split())[:300])
+    return {"ok": True, "changed": True, "moved": [brief(j) for j in out["moved"]]} if "error" not in out else out
+
+
 ROLE_CHANGES = ("stage", "note", "skip_reason", "url", "title", "location", "description")  # what update_role can set
 
 
@@ -449,6 +470,14 @@ TOOLS = {
                      "reason": _s("Why you're making this change, in one short sentence, such as \"the ad has closed\". Required on every "
                                   "call, as well as skip_reason when you send that: the user sees it in Activity, beside the change.")},
                     ["role_id", "reason"], update_role),
+    "update_roles": ("Move every role the user is pursuing (shortlisted, preparing, applied or interviewing) whose ad has closed to closed, "
+                     "which the user sees as Finished in Pipeline. It takes two calls, so the user sees what will move first. Called without role_ids it "
+                     "changes nothing and returns would_move: show the user that list. Called again with role_ids, the ones from would_move the user "
+                     "agreed to, it moves them. Each move is a line in Activity that the user can undo. To move one role for any other "
+                     "reason, use update_role.",
+                     {"role_ids": {"type": "array", "items": {"type": "string"}, "description": "The roles to move, from this tool's would_move. Left out, nothing moves."},
+                      "reason": _s("Why you're making this change, in one short sentence, such as \"the user asked to clear closed ads\". The user sees it in Activity, beside each move.")},
+                     ["reason"], update_roles),
     "list_changes": ("What changed on the user's roles, companies, news and people, newest first. On a role: each change to a stage, a reason "
                      "for skipping, a note, a folder, a link, a title or a location. On a company: added, removed, its tier, its status or "
                      "favourite. On news: added, dismissed or corrected. On a person: added, their stage or note. Each has the value before "
@@ -563,7 +592,7 @@ def call(name: str, args: dict, who: str = "") -> dict:
         try:
             if is_write(name) and name != "create_run":  # a run logs its own changes, as Gus's
                 with changes.watching("claude", why):
-                    out = TOOLS[name][3]({k: v for k, v in args.items() if k != "reason" or name == "update_role"})
+                    out = TOOLS[name][3]({k: v for k, v in args.items() if k != "reason" or name in ("update_role", "update_roles")})
             else:
                 out = TOOLS[name][3](args)
         except ValueError as e:

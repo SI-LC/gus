@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 from radar import boardhealth
 from radar.companies import veto
-from radar.jobs import NOT_CONFIRMED, location_unconfirmed, role_key, same_company
+from radar.jobs import NOT_CONFIRMED, PURSUING, location_unconfirmed, role_key, same_company
 from radar.matching import role_type, where
 from radar.paths import COMPANIES, DATA, JOBS, PROFILE, ROOT, SIGNALS, WATCHLIST
 from radar.schema import JOB_STAGES, OUTCOMES, PERSON_STAGES, SKIP_ABOUT, SKIP_REASON_WAS, SKIP_REASONS
@@ -588,6 +588,32 @@ def add_job(body):
             "open_roles": hit[2] if hit else 0, "job": {k: v for k, v in role.items() if k != "description"}}
 
 
+def ads_closed(store: dict) -> list[dict]:
+    """The roles you're pursuing whose ads have closed: what "Finish closed ads" in Pipeline offers to move."""
+    return [j for j in store.values() if j.get("ad_closed") and j.get("stage") in PURSUING]
+
+
+def finish_closed(body, actor="you", why=None):
+    """Move the roles you're pursuing whose ads have closed to closed (Finished), in one go. Only the ids sent, which are
+    the ones the asker was shown, and of those only the ones whose ad is still closed and that are still being pursued: a
+    role that changed while they were deciding stays where it is, and is counted in `left`."""
+    ids = [i for i in (body.get("ids") if isinstance(body.get("ids"), list) else []) if isinstance(i, str)]
+    if not ids:
+        return {"error": "Say which roles to move"}
+    with locked(JOBS) as store:
+        can = {j["id"] for j in ads_closed(store)}
+        moved = []
+        for jid in dict.fromkeys(ids):
+            if jid not in can:
+                continue
+            j = store[jid]
+            before = changes.decisions(j)
+            edit_job(j, {"stage": "closed"})
+            changes.append(changes.diff(jid, before, changes.decisions(j), actor, why), JOBS)
+            moved.append({k: v for k, v in j.items() if k != "description"})
+    return {"ok": True, "moved": moved, "left": len(set(ids)) - len(moved)}
+
+
 DETAILS = {"title": 200, "location": 120}
 # The requests that can change a company, a piece of news or a person
 LOGGED = {"/api/account", "/api/company/add", "/api/company/veto", "/api/company/board", "/api/company/find-board", "/api/company/no-board", "/api/event", "/api/person", "/api/move",
@@ -951,6 +977,8 @@ class Handler(BaseHTTPRequestHandler):
     def post(self, path, body):
         if path == "/api/job":
             return self.send(200, update_job(body))
+        if path == "/api/jobs/finish-closed":
+            return self.send(200, finish_closed(body))
         if path == "/api/job/score":
             return self.send(200, score_again(body.get("ids")))
         if path == "/api/job/find-ad":

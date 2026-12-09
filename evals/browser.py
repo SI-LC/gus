@@ -23,7 +23,7 @@ WAIT_MS = 5000
 RUN_MS = 90000  # a whole scan of the made-up boards, start to finish
 PLACES = {"status bar": "#ticker", "progress": "#progress", "message": "#toast.on"}
 GIVENS = ("empty", "signed out", "scanned", "scanned, signed out", "scanned, limit reached", "scanned after a job site", "scanned with a role only a job site has", "scanned with a job site role that only says UK",
-          "scanned with a board that says no", "scanned with a closed role whose ad came back", "demo")
+          "scanned with a board that says no", "scanned with a closed role whose ad came back", "scanned with pipeline roles whose ads have closed", "demo")
 
 
 def step(page, text):
@@ -120,7 +120,7 @@ def scan_once(givens) -> dict:
     def scan(given):
         world = World(signed_out="signed out" in given, job_site="after a job site" in given, refusing="says no" in given,
                       job_site_only="only a job site" in given, limit_reached="limit reached" in given, job_site_uk="only says UK" in given,
-                      ad_back="ad came back" in given)
+                      ad_back="ad came back" in given, ads_closed="ads have closed" in given)
         world.scan()
         return world
 

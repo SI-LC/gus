@@ -17,7 +17,7 @@ from unittest import mock
 
 from radar import accounts as A, changes, events as E, jobs as J, links, mcp, network, schema, server, settings
 
-MATRIX = {"list_roles", "get_role", "create_role", "update_role", "list_changes",
+MATRIX = {"list_roles", "get_role", "create_role", "update_role", "update_roles", "list_changes",
           "list_companies", "get_company", "create_company", "update_company",
           "list_events", "create_event", "update_event",
           "list_people", "create_person", "update_person",
@@ -721,6 +721,68 @@ class Bridge(OverHttp):
     def test_the_cockpit_says_where_gus_is_for_the_desktop_app(self):
         self.assertEqual(mcp.status()["folder"], str(mcp.ROOT))
         self.assertIn("radar.mcp", (ROOT / "radar" / "cockpit.html").read_text())
+
+
+class FinishClosedAds(World):
+    """update_roles: every role being pursued whose ad has closed, to closed, after saying which."""
+
+    def setUp(self):
+        super().setUp()
+        jobs = self.stored("jobs")
+        jobs["gh:acme:2"]["ad_closed"] = "2026-01-20T08:00:00+00:00"  # shortlisted
+        jobs["gh:acme:1"]["ad_closed"] = "2026-01-20T08:00:00+00:00"  # new: not in the pipeline, so not this tool's
+        jobs["gh:acme:4"] = {"id": "gh:acme:4", "company": "Acme", "title": "Staff PM", "stage": "interviewing", "score": 8,
+                             "ad_closed": "2026-01-21T08:00:00+00:00", "description": "Long."}
+        jobs["gh:acme:5"] = {"id": "gh:acme:5", "company": "Acme", "title": "Lead PM", "stage": "applied", "score": 8}  # its ad is still up
+        self.files["jobs"].write_text(json.dumps(jobs))
+        self.writes()
+
+    def test_without_role_ids_it_says_which_and_changes_nothing(self):
+        out = mcp.call("update_roles", {"reason": "the user asked to clear closed ads"})
+        self.assertFalse(out["changed"])
+        self.assertEqual([r["role_id"] for r in out["would_move"]], ["gh:acme:2", "gh:acme:4"])
+        self.assertEqual({r["stage"] for r in out["would_move"]}, {"shortlisted", "interviewing"})
+        self.assertNotIn("description", out["would_move"][1])
+        self.assertEqual(self.stored("jobs")["gh:acme:2"]["stage"], "shortlisted")
+        self.assertEqual(changes.all_changes(self.files["jobs"]), [])
+
+    def test_with_role_ids_it_moves_them_and_logs_each_as_claude_with_the_reason(self):
+        out = mcp.call("update_roles", {"role_ids": ["gh:acme:2", "gh:acme:4"], "reason": "the user asked to clear closed ads"})
+        self.assertTrue(out["changed"])
+        self.assertEqual(len(out["moved"]), 2)
+        jobs = self.stored("jobs")
+        self.assertEqual([jobs[i]["stage"] for i in ("gh:acme:2", "gh:acme:4", "gh:acme:1", "gh:acme:5")], ["closed", "closed", "new", "applied"])
+        self.assertEqual(jobs["gh:acme:2"]["history"][-1]["stage"], "closed")
+        log = changes.all_changes(self.files["jobs"])
+        self.assertEqual([(c["role"], c["field"], c["new"], c["actor"], c["reason"]) for c in log],
+                         [(i, "stage", "closed", "claude", "the user asked to clear closed ads") for i in ("gh:acme:2", "gh:acme:4")])
+
+    def test_only_some_can_be_moved(self):
+        mcp.call("update_roles", {"role_ids": ["gh:acme:2"], "reason": "the user is still interviewing for the other"})
+        jobs = self.stored("jobs")
+        self.assertEqual((jobs["gh:acme:2"]["stage"], jobs["gh:acme:4"]["stage"]), ("closed", "interviewing"))
+
+    def test_a_role_it_did_not_offer_moves_nothing(self):
+        for other in ("gh:acme:5", "gh:acme:1", "nope"):
+            out = mcp.call("update_roles", {"role_ids": ["gh:acme:2", other], "reason": "tidy"})
+            self.assertIn(other, out["error"])
+        self.assertEqual(self.stored("jobs")["gh:acme:2"]["stage"], "shortlisted")
+
+    def test_it_needs_a_reason_and_let_claude_make_changes(self):
+        self.assertIn("reason", mcp.call("update_roles", {"role_ids": ["gh:acme:2"]})["error"])
+        self.writes(False)
+        self.assertIn("read-only", mcp.call("update_roles", {"role_ids": ["gh:acme:2"], "reason": "tidy"})["error"])
+        self.assertEqual(self.stored("jobs")["gh:acme:2"]["stage"], "shortlisted")
+
+    def test_the_cockpit_moves_only_what_it_was_shown_and_what_still_has_a_closed_ad(self):
+        out = server.finish_closed({"ids": ["gh:acme:2", "gh:acme:5", "gh:acme:1"]})
+        self.assertEqual(([m["id"] for m in out["moved"]], out["left"]), (["gh:acme:2"], 2))
+        self.assertNotIn("description", out["moved"][0])
+        jobs = self.stored("jobs")
+        self.assertEqual([jobs[i]["stage"] for i in ("gh:acme:2", "gh:acme:4", "gh:acme:5", "gh:acme:1")], ["closed", "interviewing", "applied", "new"])
+        self.assertEqual([c["actor"] for c in changes.all_changes(self.files["jobs"])], ["you"])
+        self.assertIn("error", server.finish_closed({}))
+
 
 
 if __name__ == "__main__":
