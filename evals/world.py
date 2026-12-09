@@ -46,6 +46,14 @@ CLOSED_ROLE_AD_BACK = {"gh:harborlight:1": {"id": "gh:harborlight:1", "company":
                                             "history": [{"stage": "shortlisted", "at": "2026-01-02T09:00:00+00:00"}, {"stage": "closed", "at": "2026-01-20T09:00:00+00:00"}],
                                             "first_seen": "2026-01-01T09:00:00+00:00", "last_seen": "2026-01-18T09:00:00+00:00",
                                             "missed": 2, "ad_closed": "2026-01-20T08:00:00+00:00"}}
+# Two roles you're pursuing whose ads went from the board a while ago: one not applied for yet, one at interview
+ADS_CLOSED = {f"gh:harborlight:{n}": {"id": f"gh:harborlight:{n}", "company": "Harborlight", "title": title, "location": "London",
+                                      "url": f"https://example.com/roles/{n}", "posted": "2026-01-01", "source": "board",
+                                      "description": f"Own the {title} roadmap at Harborlight.", "stage": stage, "score": 8,
+                                      "why": f"Made-up reason for {title}.", "flags": [], "history": [{"stage": stage, "at": "2026-01-02T09:00:00+00:00"}],
+                                      "first_seen": "2026-01-01T09:00:00+00:00", "last_seen": "2026-01-18T09:00:00+00:00",
+                                      "missed": 2, "ad_closed": "2026-01-20T08:00:00+00:00"}
+              for n, title, stage in ((901, "Product Manager, Billing", "shortlisted"), (902, "Product Manager, Partnerships", "interviewing"))}
 # A role only a job site has: its company has no board Gus reads, so its link stays the job site's
 JOB_SITE_ONLY_ROLE = {"jsearch:2001": {"id": "jsearch:2001", "company": "Tidewater Labs", "title": "Product Manager, Platform", "location": "London",
                                        "url": "https://www.jobleads.com/gb/job/2001", "via": "JobLeads", "posted": "2026-01-01", "source": "jsearch",
@@ -77,7 +85,7 @@ def free_port() -> int:
 
 
 class World:
-    def __init__(self, new=False, signed_out=False, job_site=False, refusing=False, job_site_only=False, limit_reached=False, job_site_uk=False, ad_back=False):
+    def __init__(self, new=False, signed_out=False, job_site=False, refusing=False, job_site_only=False, limit_reached=False, job_site_uk=False, ad_back=False, ads_closed=False):
         self.base = Path(tempfile.mkdtemp(prefix="gus-smoke-"))
         self.app, self.home = self.base / "app", self.base / "home"
         files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
@@ -107,6 +115,8 @@ class World:
                 (self.app / "data" / "jobs.json").write_text(json.dumps(JOB_SITE_UK_ROLE))
             if ad_back:
                 (self.app / "data" / "jobs.json").write_text(json.dumps(CLOSED_ROLE_AD_BACK))
+            if ads_closed:
+                (self.app / "data" / "jobs.json").write_text(json.dumps(ADS_CLOSED))
         tools = self.home / ".local" / "bin"
         tools.mkdir(parents=True)
         for tool in ("claude", "osascript"):

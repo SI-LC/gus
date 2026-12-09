@@ -246,6 +246,30 @@ const NEXT = { shortlisted: ["preparing", "Start preparing"], preparing: ["appli
 let pipeView = "board", openRoleId = null;
 try { pipeView = localStorage.getItem("radar-pipe-view") || "board"; } catch (e) {}
 function setPipeView(v) { pipeView = v; try { localStorage.setItem("radar-pipe-view", v); } catch (e) {} render(true); }
+// Finish closed ads: the roles on the Pipeline screen whose ads have closed, moved to Finished in one go. Gus names them
+// first and nothing moves until you say so. It only ever acts on what this screen is showing.
+let finishAsk = null;  // while Gus is asking: the ids still ticked
+const adShut = j => j.ad_closed && j.stage !== "closed" && PIPE.includes(j.stage);
+function askFinish(ids) { finishAsk = new Set(ids); render(true); const c = document.querySelector("#finish-ask button.primary"); if (c) c.focus(); }
+function tickFinish(id, on) { if (on) finishAsk.add(id); else finishAsk.delete(id); render(true); }
+function finishPanel(shut) {
+  const n = shut.filter(j => finishAsk.has(j.id)).length, one = shut.length === 1;
+  return `<section class="card askfirst" id="finish-ask" aria-label="Finish closed ads">
+    <h2>${one ? "This ad has closed" : `These ${shut.length} ads have closed`}</h2>
+    <p class="sub">Nothing has moved yet. ${one ? "It goes" : "The ones ticked go"} to Finished, here in Pipeline, and you can move ${one ? "it" : "any"} back.${shut.some(j => ["applied", "interviewing"].includes(j.stage)) ? ` Untick ${one ? "it" : "any"} if you're still in the running: a company often takes its ad down while it interviews.` : ""}</p>
+    <ul>${shut.map(j => `<li><label><input type="checkbox" ${finishAsk.has(j.id) ? "checked" : ""} onchange="tickFinish(${jsq(j.id)}, this.checked)">
+      <span><b>${esc(j.title)}</b> <span class="sub">${esc(j.company)}</span></span><span class="sub">${esc(LABEL[j.stage] || j.stage)} · ad closed ${ago(j.ad_closed)}</span></label></li>`).join("")}</ul>
+    <div class="actions"><button class="primary" ${n ? "" : "disabled"} onclick="finishClosed()">Move ${n} to Finished</button><button onclick="finishAsk=null;render(true)">Cancel</button></div></section>`;
+}
+async function finishClosed() {
+  const ids = [...finishAsk];
+  const d = await post("/api/jobs/finish-closed", { ids });
+  if (!d) return;
+  for (const m of d.moved) Object.assign(jobOf(m.id) || {}, m);
+  finishAsk = null;
+  toast(d.moved.length ? `Moved ${d.moved.length} to Finished` + (d.left ? `. ${d.left} had changed, so ${d.left === 1 ? "it" : "they"} stayed` : "") : "Nothing moved: those roles had changed");
+  render();
+}
 function openRole(id) { openRoleId = id; render(true); const c = document.querySelector("#role-panel button"); if (c) c.focus(); }
 function closeRole() {
   const id = openRoleId; openRoleId = null; render(true);
@@ -849,6 +873,9 @@ const V = {
     const talking = Object.values(S.people).filter(p => p.stage && p.stage !== "mapped" && personHit(p)).sort((a, b) => S.labels.person_stages.indexOf(a.stage) - S.labels.person_stages.indexOf(b.stage));
     const loose = talking.filter(p => !inPipe.has(p.company));  // talking, with no role on the board to sit under
     const open = all.find(j => j.id === openRoleId);
+    const shut = pipeView === "people" ? [] : mine.filter(adShut);  // only the roles on screen: a search narrows it
+    if (finishAsk && !shut.length) finishAsk = null;
+    if (finishAsk) for (const id of [...finishAsk]) if (!shut.some(j => j.id === id)) finishAsk.delete(id);
     const views = [["board", "Board"], ["list", "List"], ["people", `People <span class="sub">${talking.length}</span>`]];
     const personStage = p => `<select onchange="setPerson(${jsq(p.id)}, this.value)" aria-label="Where it stands with ${esc(p.name)}">${S.labels.person_stages.map(st => `<option value="${st}" ${st === p.stage ? "selected" : ""}>${personLabel(st)}</option>`).join("")}</select>`;
     const listRow = j => { const h = roleHint(j), since = stageSince(j);
@@ -868,6 +895,7 @@ const V = {
       ${searchLine("pipeline", pipeView === "people" ? talking.length : mine.length)}
       ${meetingsBlock()}
       <div class="pipe-bar"><div class="tabs chips-row" role="group" aria-label="View">${views.map(([v, l]) => `<a href="#pipeline" class="${v === pipeView ? "on" : ""}" onclick="event.preventDefault();setPipeView('${v}')">${l}</a>`).join("")}</div>
+      ${shut.length && !finishAsk ? `<button title="Moves the roles here whose ads have closed to Finished. Gus shows you which first" onclick="askFinish(${jsa(shut.map(j => j.id))})">Finish ${shut.length} closed ad${shut.length === 1 ? "" : "s"}</button>` : ""}
       <details class="add-event keep add-role"><summary>+ Add a role</summary>
         <div class="row mt-1.5"><input type="text" id="add-role-company" placeholder="Company" aria-label="Company" class="flex-1">
           <input type="text" id="add-role-title" placeholder="Role title" aria-label="Role title" class="flex-[2]">
@@ -880,6 +908,7 @@ const V = {
         <div class="row mt-1.5"><button class="primary" id="add-role-go" onclick="addRole()">Add role</button>
           <span class="sub">For a role that came to you directly, such as one from a recruiter. Gus scores it, and never skips or closes it for you. A company new to Gus is added too, with its job board if it has a public one.</span></div></details></div>
       ${loose.length || inPipe.size ? "" : `<div class="empty">Nothing in your pipeline yet. Shortlist a role and it appears here.<div class="actions justify-center">${newRoles().length ? `<button class="primary" onclick="location.hash='roles'">See new roles</button>` : `<button class="primary" onclick="startRun('scan')">Check roles</button>`}</div></div>`}
+      ${finishAsk ? finishPanel(shut) : ""}
       ${body}${open ? rolePanel(open) : ""}`;
   },
   roles() {

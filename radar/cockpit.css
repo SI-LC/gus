@@ -239,6 +239,12 @@
   .acct-head, .move-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
   .acct-name { font: 600 18px var(--font-sans); letter-spacing: -.02em; }
   .acct-head select { min-height: 30px; padding: 4px 8px; }
+  /* .askfirst asks before one change to several things: it names each one, says nothing has happened yet, and waits */
+  .askfirst { margin: 4px 0 16px; } .askfirst h2 { font: 600 18px var(--font-sans); letter-spacing: -.02em; margin: 0 0 4px; }
+  .askfirst ul { list-style: none; margin: 12px 0 0; padding: 0; }
+  .askfirst li label { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-top: 1px solid var(--color-line); cursor: pointer; }
+  .askfirst li input { flex: none; accent-color: var(--color-accent); } .askfirst li b { font-weight: 600; }
+  .askfirst li .sub { margin-left: auto; text-align: right; }
   .follow { border-top: 1px solid var(--color-line); margin-top: 12px; padding-top: 10px; }
   .follow .actions { margin-top: 8px; }
   .mv-body textarea.debrief { display: block; width: 100%; margin-top: 8px; font: 14px/1.5 var(--font-sans); }

@@ -29,6 +29,7 @@ This matters more once agents run unattended: you need to see what they did, whe
 Only two places change a role's `stage`, `skip_reason`, `note` or `folder`:
 
 - `server.update_job` ([server.py](../radar/server.py)), used by the cockpit and, through `mcp.update_role`, by Claude.
+- `server.finish_closed`, behind Finish closed ads in Pipeline and `mcp.update_roles`: one line for each role it moves to `closed`.
 - The automatic skip in `triage` (a score under 5 on a new role).
 
 `jobs dedupe` only fills fields that are empty on the role it keeps, prune moves roles to the archive, and `links` and
