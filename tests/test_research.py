@@ -105,6 +105,15 @@ class SetCompanies(Files):
         self.assertEqual((c["Loved"]["status"], c["Loved"]["tier"], c["Loved"]["favourite"], c["Loved"]["fit"]), ("watched", "A", True, 3))
         self.assertIn("kept", out["Loved"])
 
+    def test_a_company_the_candidate_added_stays_watched_whatever_it_scores(self):
+        self.write("COMPANIES", {"Mine": {"status": "watched", "source": "manual"}, "Found": {"status": "watched", "source": "signal"}})
+        out = C.set_many({"Mine": {"status": "rejected", "fit": 3, "fit_why": "No product team here", "tier": "C"},
+                          "Found": {"status": "rejected", "fit": 3}})
+        c = self.stored("COMPANIES")
+        self.assertEqual((c["Mine"]["status"], c["Mine"]["fit"], c["Mine"]["tier"]), ("watched", 3, "C"), "scored and tiered, still watched")
+        self.assertIn("kept status", out["Mine"])
+        self.assertEqual(c["Found"]["status"], "rejected", "one Gus found itself goes by its score")
+
     def test_a_value_the_schema_turns_down_is_not_saved(self):
         self.write("COMPANIES", {"Acme": {"status": "watched"}})
         self.assertIn("status", C.set_many({"Acme": {"status": "great"}})["Acme"])

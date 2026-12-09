@@ -31,6 +31,8 @@ from radar.store import locked, read
 
 BOARD_ERRORS = DATA / "board_errors.json"
 STALE_DAYS = 30
+UNSCORED_PER_RUN = 15  # followed companies never scored for fit that one watchlist run is handed
+STALE_PER_RUN = 10  # out-of-date profiles one run is handed, oldest first: handed 300, a run refreshed none
 NEIGHBOUR_DAYS = 28
 CAREERS_DAYS = 3  # how often an agent reads the careers page of a watched company that has no board
 CAREERS_PER_RUN = 8  # companies an agent reads that way per run, the candidate's own choices first
@@ -148,20 +150,42 @@ def due():
            "favourites": [n for n, r in c.items() if r.get("favourite") and not r.get("vetoed")
                           and (r.get("neighbours_checked") or "") < str(date.today() - timedelta(days=NEIGHBOUR_DAYS))]}
     out["no_board"] = no_board(c)
+    unscored, stale = [], []
     for n, r in c.items():
         s = r.get("status", "candidate")
         if s == "candidate":
             out["candidates"].append(n)
         elif s in ("watched", "maybe"):
+            neighbour = r.get("sector") == "neighbour" and r.get("fit") is None  # a place to watch, not a decision: no score to give or refresh
             if r.get("reassess"):
                 out["reassess"].append(n)
-            elif (r.get("assessed") or r.get("updated") or "") < cutoff:
-                out["stale"].append(n)
+            if never_scored(r):
+                unscored.append(n)
+            elif not r.get("reassess") and not neighbour and looked_at(r) < cutoff:
+                stale.append(n)
             if r.get("board_broken") and not web.said_slow_down(r["board_broken"]):  # told to slow down: asking again makes it worse
                 out["broken_boards"].append(n)
         elif s == "rejected" and not r.get("vetoed") and (r.get("recheck_after") or "9999") <= today:
             out["recheck_rejected"].append(n)
+    # A run gets through a few of each, so it's handed a few: the candidate's own first, then whoever has waited longest
+    yours = lambda n: 0 if c[n].get("favourite") or c[n].get("tier_locked") else 1 if c[n].get("source") == "manual" else 2
+    unscored.sort(key=lambda n: (yours(n), c[n].get("added") or ""))
+    stale.sort(key=lambda n: looked_at(c[n]))
+    out["unscored"], out["stale"] = unscored[:UNSCORED_PER_RUN], stale[:STALE_PER_RUN]
+    out["waiting"] = {"unscored": len(unscored) - len(out["unscored"]), "stale": len(stale) - len(out["stale"])}
     return out
+
+
+def looked_at(r: dict) -> str:
+    """The day an agent last scored this company or refreshed its profile, whichever is later."""
+    return max(r.get("assessed") or "", r.get("updated") or "")
+
+
+def never_scored(r: dict) -> bool:
+    """Followed, but never looked at for fit: added straight to watched, by the candidate or from the watchlist file, so it
+    was never a candidate. A neighbour needs no score, and one an agent looked at and left unscored has `assessed`."""
+    return r.get("status") in ("watched", "maybe") and not r.get("vetoed") and r.get("fit") is None \
+        and not r.get("assessed") and r.get("sector") != "neighbour"
 
 
 def find(name, c: dict) -> str | None:
@@ -190,7 +214,7 @@ def show(names: list[str]) -> dict:
 def set_many(updates: dict) -> dict:
     """Add companies and change fields on several records at once. A value of null clears a field. Answers {name: "added",
     "saved" or why not}. The candidate's own choices stay as they are: a removed company is never touched, a favourite
-    or a locked tier keeps its status and tier, and the fields in YOURS can't be set."""
+    or a locked tier keeps its status and tier, one they added by hand keeps its status, and the fields in YOURS can't be set."""
     from radar.schema import check_record
     out = {}
     with locked(COMPANIES) as c:
@@ -206,7 +230,7 @@ def set_many(updates: dict) -> dict:
             kept = [k for k in fields if k in YOURS]
             if rec.get("tier_locked") and "tier" in fields and fields["tier"] != rec.get("tier"):
                 kept.append("tier")
-            if (rec.get("favourite") or rec.get("tier_locked")) and fields.get("status", "watched") != "watched":
+            if (rec.get("favourite") or rec.get("tier_locked") or rec.get("source") == "manual") and fields.get("status", "watched") != "watched":  # theirs: the score sets its tier, not whether it's followed
                 kept.append("status")
             before = rec.get("fit")
             for k, v in fields.items():
